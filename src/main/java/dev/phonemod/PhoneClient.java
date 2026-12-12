@@ -1,0 +1,123 @@
+package dev.phonemod;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.event.player.UseItemCallback;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.InteractionResult;
+import org.lwjgl.glfw.GLFW;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+public class PhoneClient implements ClientModInitializer {
+    public record Message(boolean mine, String text) {
+    }
+
+    public enum CallState {NONE, DIALING, RINGING, ACTIVE}
+
+    public static final Map<String, List<Message>> CHATS = new HashMap<>();
+    public static final Map<String, Integer> UNREAD = new HashMap<>();
+    public static CallState callState = CallState.NONE;
+    public static String callWith = "";
+    public static long callStart;
+    public static String notice = "";
+    public static long noticeUntil;
+    public static boolean sounds = true;
+    private static int ringTimer;
+    private static KeyMapping openKey;
+
+    @Override
+    public void onInitializeClient() {
+        openKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+                "key.phonemod.open", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_P, KeyMapping.Category.MISC));
+
+        ClientPlayNetworking.registerGlobalReceiver(Net.ToClient.TYPE, (packet, context) -> receive(packet));
+
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            while (openKey.consumeClick()) {
+                if (client.screen == null) client.setScreen(new PhoneScreen());
+            }
+            if (callState == CallState.RINGING && ringTimer++ % 20 == 0) play(SoundEvents.NOTE_BLOCK_BELL.value());
+        });
+
+        UseItemCallback.EVENT.register((player, level, hand) -> {
+            if (level.isClientSide() && player.getItemInHand(hand).is(PhoneMod.PHONE)) {
+                Minecraft.getInstance().setScreen(new PhoneScreen());
+                return InteractionResult.SUCCESS;
+            }
+            return InteractionResult.PASS;
+        });
+
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            CHATS.clear();
+            UNREAD.clear();
+            callState = CallState.NONE;
+        });
+    }
+
+    public static void send(String action, String target, String text) {
+        ClientPlayNetworking.send(new Net.ToServer(action, target, text));
+    }
+
+    private static void receive(Net.ToClient packet) {
+        String other = packet.other();
+        switch (packet.event()) {
+            case "msg" -> {
+                chat(other).add(new Message(false, packet.text()));
+                UNREAD.merge(other, 1, Integer::sum);
+                popup("New message from " + other);
+                play(SoundEvents.NOTE_BLOCK_CHIME.value());
+            }
+            case "sent" -> chat(other).add(new Message(true, packet.text()));
+            case "dialing" -> setCall(CallState.DIALING, other);
+            case "ring" -> {
+                setCall(CallState.RINGING, other);
+                ringTimer = 0;
+                popup(other + " is calling! Press " + openKey.getTranslatedKeyMessage().getString() + " to answer");
+            }
+            case "connected" -> {
+                setCall(CallState.ACTIVE, other);
+                callStart = System.currentTimeMillis();
+            }
+            case "ended" -> {
+                callState = CallState.NONE;
+                popup("Call ended");
+            }
+            case "error" -> popup(other + ": " + packet.text());
+            default -> {
+            }
+        }
+    }
+
+    public static List<Message> chat(String name) {
+        return CHATS.computeIfAbsent(name, key -> new ArrayList<>());
+    }
+
+    private static void setCall(CallState state, String other) {
+        callState = state;
+        callWith = other;
+    }
+
+    private static void popup(String text) {
+        notice = text;
+        noticeUntil = System.currentTimeMillis() + 4000;
+        Minecraft client = Minecraft.getInstance();
+        if (client.player != null) client.player.displayClientMessage(Component.literal(text), true);
+    }
+
+    private static void play(SoundEvent sound) {
+        if (sounds) Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(sound, 1.0f));
+    }
+}
