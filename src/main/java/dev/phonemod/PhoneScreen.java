@@ -8,7 +8,9 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
 import org.lwjgl.glfw.GLFW;
 
@@ -70,40 +72,35 @@ public class PhoneScreen extends Screen {
         rebuildWidgets();
     }
 
-    /** Draws the phone itself: frame, purple wallpaper and notch. */
+    /** Draws the phone itself from its picture, at double size. */
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
         g.fill(0, 0, width, height, 0x80000000);
-        round(g, left - 3, top - 3, W + 6, H + 6, 0xFF0E0D12);
-        round(g, left, top, W, H, PURPLE);
-        for (int y = 1; y < H - 1; y++) {
-            float t = (float) y / H;
-            int colour = 0xFF000000 | (int) (44 - 28 * t) << 16 | (int) (22 - 12 * t) << 8 | (int) (96 - 56 * t);
-            int inset = y < 4 || y > H - 5 ? 4 : 2;
-            g.fill(left + inset, top + y, left + W - inset, top + y + 1, colour);
-            swoosh(g, y, W + 10, 80, 90);
-            swoosh(g, y, -12, 184, 92);
-        }
-        round(g, left + W / 2 - 20, top, 40, 10, 0xFF0A090D);
+        g.pose().pushMatrix();
+        g.pose().translate(left, top);
+        g.pose().scale(2, 2);
+        g.blit(RenderPipelines.GUI_TEXTURED, art("phone"), 0, 0, 0, 0, 65, 115, 65, 115);
+        g.pose().popMatrix();
     }
 
-    private void swoosh(GuiGraphics g, int y, int centreX, int centreY, int radius) {
-        int dy = y - centreY;
-        if (Math.abs(dy) > radius) return;
-        int dx = (int) Math.sqrt(radius * radius - dy * dy);
-        for (int x : new int[]{centreX - dx, centreX + dx}) {
-            if (x > 3 && x < W - 5) g.fill(left + x, top + y, left + x + 2, top + y + 1, 0x90703EDC);
-        }
+    private static Identifier art(String name) {
+        return Identifier.fromNamespaceAndPath("phonemod", "textures/gui/" + name + ".png");
     }
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
         buttons.clear();
         String time = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"));
-        g.drawString(font, time, left + 8, top + 5, WHITE, false);
-        for (int i = 0; i < 4; i++) {
-            g.fill(left + W - 22 + i * 4, top + 11 - i * 2, left + W - 20 + i * 4, top + 13, WHITE);
+        if (page != Page.HOME || PhoneClient.callState != CallState.NONE) {
+            g.drawString(font, time, left + 10, top + 7, WHITE, false);
+        } else {
+            for (int i = 0; i < 3; i++) {
+                g.fill(left + 12 + i * 4, top + 13 - i * 2, left + 14 + i * 4, top + 15, WHITE);
+            }
         }
+        g.renderOutline(left + W - 26, top + 7, 13, 8, WHITE);
+        g.fill(left + W - 24, top + 9, left + W - 17, top + 13, WHITE);
+        g.fill(left + W - 13, top + 9, left + W - 11, top + 13, WHITE);
 
         if (PhoneClient.callState != CallState.NONE) {
             drawCall(g);
@@ -116,9 +113,10 @@ public class PhoneScreen extends Screen {
             }
         }
 
-        if (System.currentTimeMillis() < PhoneClient.noticeUntil) {
-            round(g, left + 8, top + 56, W - 16, 24, 0xE0141022);
-            g.drawCenteredString(font, font.plainSubstrByWidth(PhoneClient.notice, W - 22), left + W / 2, top + 64, WHITE);
+        boolean homeShowing = page == Page.HOME && PhoneClient.callState == CallState.NONE;
+        if (!homeShowing && System.currentTimeMillis() < PhoneClient.noticeUntil) {
+            round(g, left + 8, top + 58, W - 16, 24, 0xF0141022);
+            g.drawCenteredString(font, font.plainSubstrByWidth(PhoneClient.notice, W - 22), left + W / 2, top + 66, WHITE);
         }
 
         // home bar
@@ -128,53 +126,73 @@ public class PhoneScreen extends Screen {
     }
 
     private void drawHome(GuiGraphics g, String time) {
-        g.pose().pushMatrix();
-        g.pose().translate(left + W / 2f, top + 24);
-        g.pose().scale(3, 3);
-        g.drawCenteredString(font, time, 0, 0, WHITE);
-        g.pose().popMatrix();
+        bigClock(g, time, left + 29, top + 28);
+        drawCard(g);
+
+        app(g, "msg", 36, 102, 26, () -> open(Page.PEOPLE));
+        app(g, "call", 68, 102, 26, () -> open(Page.PEOPLE));
+        app(g, "person", 36, 136, 26, () -> open(Page.PEOPLE));
+        app(g, "gear", 68, 136, 26, () -> open(Page.SETTINGS));
+
+        round(g, left + 14, top + 178, W - 28, 26, 0xFF3A2A68);
+        app(g, "msg", 30, 182, 18, () -> open(Page.PEOPLE));
+        app(g, "call", 56, 182, 18, () -> open(Page.PEOPLE));
+        app(g, "person", 82, 182, 18, () -> open(Page.PEOPLE));
 
         int unread = PhoneClient.UNREAD.values().stream().mapToInt(Integer::intValue).sum();
-        app(g, 24, 92, GREEN, "Messages", "msg", () -> open(Page.PEOPLE));
-        app(g, 76, 92, BLUE, "Phone", "call", () -> open(Page.PEOPLE));
-        app(g, 24, 136, ORANGE, "Contacts", "person", () -> open(Page.PEOPLE));
-        app(g, 76, 136, SLATE, "Settings", "gear", () -> open(Page.SETTINGS));
         if (unread > 0) {
-            round(g, left + 47, top + 87, 12, 11, RED);
-            g.drawCenteredString(font, String.valueOf(Math.min(unread, 9)), left + 53, top + 89, WHITE);
+            round(g, left + 55, top + 97, 12, 11, RED);
+            g.drawCenteredString(font, String.valueOf(Math.min(unread, 9)), left + 61, top + 99, WHITE);
         }
     }
 
-    private void app(GuiGraphics g, int x, int y, int colour, String label, String icon, Runnable action) {
-        int ax = left + x;
-        int ay = top + y;
-        round(g, ax, ay, 30, 30, colour);
-        switch (icon) {
-            case "msg" -> {
-                round(g, ax + 6, ay + 8, 18, 12, WHITE);
-                g.fill(ax + 8, ay + 20, ax + 13, ay + 23, WHITE);
+    /** The message card under the clock. */
+    private void drawCard(GuiGraphics g) {
+        round(g, left + 14, top + 58, W - 28, 34, 0xF0141022);
+        String who = minecraft.player.getScoreboardName();
+        String title = who;
+        String line = "No new messages";
+        if (!PhoneClient.UNREAD.isEmpty()) {
+            who = PhoneClient.UNREAD.keySet().iterator().next();
+            title = who;
+            List<PhoneClient.Message> chat = PhoneClient.chat(who);
+            line = chat.get(chat.size() - 1).text();
+        }
+        if (System.currentTimeMillis() < PhoneClient.noticeUntil) line = PhoneClient.notice;
+        PlayerInfo info = minecraft.getConnection().getPlayerInfo(who);
+        if (info != null) PlayerFaceRenderer.draw(g, info.getSkin(), left + 19, top + 66, 18);
+        g.drawString(font, font.plainSubstrByWidth(title, 68), left + 42, top + 65, WHITE, false);
+        g.drawString(font, font.plainSubstrByWidth(line, 68), left + 42, top + 77, GREY, false);
+    }
+
+    private void bigClock(GuiGraphics g, String time, int x, int y) {
+        String[] digits = {"111101101101111", "010110010010111", "111001111100111", "111001111001111",
+                "101101111001001", "111100111001111", "111100111101111", "111001001001001",
+                "111101111101111", "111101111001111"};
+        for (char c : time.toCharArray()) {
+            if (c == ':') {
+                g.fill(x, y + 4, x + 4, y + 8, WHITE);
+                g.fill(x, y + 12, x + 4, y + 16, WHITE);
+                x += 8;
+                continue;
             }
-            case "call" -> {
-                g.fill(ax + 8, ay + 6, ax + 13, ay + 13, WHITE);
-                g.fill(ax + 10, ay + 13, ax + 14, ay + 18, WHITE);
-                g.fill(ax + 13, ay + 17, ax + 18, ay + 21, WHITE);
-                g.fill(ax + 17, ay + 19, ax + 24, ay + 24, WHITE);
-            }
-            case "person" -> {
-                round(g, ax + 11, ay + 6, 8, 9, WHITE);
-                round(g, ax + 7, ay + 17, 16, 8, WHITE);
-            }
-            default -> {
-                for (int i = 0; i < 3; i++) {
-                    int ly = ay + 9 + i * 6;
-                    g.fill(ax + 6, ly, ax + 24, ly + 1, WHITE);
-                    int knob = ax + (i == 1 ? 18 : 10);
-                    g.fill(knob, ly - 2, knob + 3, ly + 3, WHITE);
+            String shape = digits[Character.digit(c, 10)];
+            for (int i = 0; i < 15; i++) {
+                if (shape.charAt(i) == '1') {
+                    g.fill(x + i % 3 * 4, y + i / 3 * 4, x + i % 3 * 4 + 4, y + i / 3 * 4 + 4, WHITE);
                 }
             }
+            x += 16;
         }
-        g.drawCenteredString(font, label, ax + 15, ay + 33, WHITE);
-        button(ax, ay, 30, 30, action);
+    }
+
+    private void app(GuiGraphics g, String icon, int x, int y, int size, Runnable action) {
+        g.pose().pushMatrix();
+        g.pose().translate(left + x, top + y);
+        g.pose().scale(size / 13f, size / 13f);
+        g.blit(RenderPipelines.GUI_TEXTURED, art(icon), 0, 0, 0, 0, 13, 13, 13, 13);
+        g.pose().popMatrix();
+        button(left + x, top + y, size, size, action);
     }
 
     private void drawPeople(GuiGraphics g) {

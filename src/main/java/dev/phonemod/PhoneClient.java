@@ -41,7 +41,7 @@ public class PhoneClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         openKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
-                "key.phonemod.open", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_P, KeyMapping.Category.MISC));
+                "key.phonemod.phone", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UP, KeyMapping.Category.MISC));
 
         ClientPlayNetworking.registerGlobalReceiver(Net.ToClient.TYPE, (packet, context) -> receive(packet));
 
