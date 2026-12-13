@@ -2,7 +2,7 @@ plugins {
     id 'net.fabricmc.fabric-loom' version '1.17-SNAPSHOT'
 }
 
-version = '1.5.0+26.2'
+version = '1.6.0+26.2-tiktok'
 group = 'dev.phonemod'
 
 repositories {
@@ -13,6 +13,8 @@ dependencies {
     minecraft 'com.mojang:minecraft:26.2'
     implementation 'net.fabricmc:fabric-loader:0.19.3'
     implementation 'net.fabricmc.fabric-api:fabric-api:0.157.0+26.2'
+    // built from source by the workflow, at one fixed version
+    compileOnly files('libs/mcef-codec.jar')
     compileOnly 'de.maxhenkel.voicechat:voicechat-api:2.6.0'
 }
 

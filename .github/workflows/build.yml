@@ -12,8 +12,21 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 9.5.1
+      - name: Build the browser add-on from source
+        run: |
+          git clone https://github.com/menntdev/mcef-codec /tmp/mcef-codec
+          cd /tmp/mcef-codec
+          git checkout 132576a2d17ad4afbc3faf97a2d39ec162edab66
+          bash gradlew build
+          mkdir -p "$GITHUB_WORKSPACE/libs"
+          cp "$(ls build/libs/*.jar | grep -v sources | head -1)" "$GITHUB_WORKSPACE/libs/mcef-codec.jar"
       - run: gradle build
+      - name: Gather the files to download
+        run: |
+          mkdir out
+          cp "$(ls build/libs/*.jar | grep -v sources | head -1)" out/
+          cp libs/mcef-codec.jar out/
       - uses: actions/upload-artifact@v4
         with:
-          name: phonemod-jar-26.2
-          path: build/libs/*.jar
+          name: phonemod-tiktok
+          path: out/*.jar

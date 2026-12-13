@@ -40,7 +40,7 @@ public class PhoneScreen extends Screen {
     private static final int SLATE = 0xFF686478;
     private static final int RED = 0xFFD23C46;
 
-    private enum Page {HOME, PEOPLE, CHAT, SETTINGS, CLOCK, COMPASS, LOCK}
+    private enum Page {HOME, PEOPLE, CHAT, SETTINGS, CLOCK, COMPASS, LOCK, TIKTOK}
 
     private record Button(int x, int y, int w, int h, Runnable action) {
     }
@@ -104,6 +104,27 @@ public class PhoneScreen extends Screen {
         drawBody(g);
     }
 
+    boolean onTikTok() {
+        return page == Page.TIKTOK;
+    }
+
+    private void drawTikTok(GuiGraphicsExtractor g) {
+        g.fill(left + TikTok.X, top + TikTok.Y, left + TikTok.X + TikTok.WIDE, top + TikTok.Y + TikTok.TALL, 0xFF000000);
+        String waiting = TikTok.draw(g, left + TikTok.X, top + TikTok.Y);
+        if (waiting != null) g.centeredText(font, waiting, left + W / 2, top + 105, WHITE);
+        small(g, left + 14, top + 203, 46, "Back", SLATE, TikTok::previous);
+        small(g, left + W - 60, top + 203, 46, "Next", RED, TikTok::next);
+    }
+
+    @Override
+    public boolean mouseReleased(MouseButtonEvent event) {
+        if (page == Page.TIKTOK && !callShowing() && TikTok.inside(event.x() - left, event.y() - top)) {
+            TikTok.click(event, event.x() - left, event.y() - top, false);
+            return true;
+        }
+        return super.mouseReleased(event);
+    }
+
     boolean typing() {
         return input != null && getFocused() == input;
     }
@@ -154,6 +175,7 @@ public class PhoneScreen extends Screen {
                 case LOCK -> drawLock(g);
                 case HOME -> drawHome(g);
                 case CLOCK -> drawClock(g);
+                case TIKTOK -> drawTikTok(g);
                 case COMPASS -> drawCompass(g);
                 case PEOPLE -> drawPeople(g);
                 case CHAT -> drawChat(g);
@@ -178,6 +200,7 @@ public class PhoneScreen extends Screen {
         icon(g, "clock", "Clock", 68, 25, () -> open(Page.CLOCK));
         icon(g, "compass", "Compass", 97, 25, () -> open(Page.COMPASS));
         icon(g, "video", "Video", 68, 61, () -> open(Page.PEOPLE));
+        icon(g, "tiktok", "TikTok", 97, 61, () -> open(Page.TIKTOK));
         icon(g, "camera", "Camera", 9, 61, () -> {
             Held.out = false;
             onClose();
@@ -544,11 +567,16 @@ public class PhoneScreen extends Screen {
                 }
             }
         }
+        if (page == Page.TIKTOK && !callShowing() && TikTok.inside(event.x() - left, event.y() - top)) {
+            TikTok.click(event, event.x() - left, event.y() - top, true);
+            return true;
+        }
         return super.mouseClicked(event, doubleClick);
     }
 
     @Override
     public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
+        if (page == Page.TIKTOK) TikTok.scroll(x - left, y - top, vertical);
         scroll -= (int) Math.signum(vertical);
         return true;
     }

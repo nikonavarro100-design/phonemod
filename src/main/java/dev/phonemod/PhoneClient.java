@@ -49,6 +49,7 @@ public class PhoneClient implements ClientModInitializer {
     private static int ringTimer;
     private static KeyMapping openKey;
     private static KeyMapping awayKey;
+    private static KeyMapping nextKey;
 
     @Override
     public void onInitializeClient() {
@@ -59,6 +60,8 @@ public class PhoneClient implements ClientModInitializer {
 
         awayKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.phonemod.away", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_DOWN, KeyMapping.Category.MISC));
+        nextKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+                "key.phonemod.next", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT, KeyMapping.Category.MISC));
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("phonemod", "phone"), (graphics, delta) -> Held.draw(graphics));
 
         ClientPlayNetworking.registerGlobalReceiver(Net.ToClient.TYPE, (packet, context) -> receive(packet));
@@ -74,6 +77,8 @@ public class PhoneClient implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             Direct.tick();
+            TikTok.tick(client);
+            while (nextKey.consumeClick()) TikTok.next();
             walkWithPhoneOpen(client);
             if (photoIn > 0 && --photoIn == 0) {
                 Screenshot.grab(client.gameDirectory, client.gameRenderer.mainRenderTarget(),
@@ -105,6 +110,7 @@ public class PhoneClient implements ClientModInitializer {
             UNREAD.clear();
             callState = CallState.NONE;
             Direct.reset();
+            TikTok.close();
             Held.reset();
         });
     }
