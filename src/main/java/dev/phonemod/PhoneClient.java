@@ -37,21 +37,26 @@ public class PhoneClient implements ClientModInitializer {
     public static String notice = "";
     public static long noticeUntil;
     public static boolean sounds = true;
+    private static final String TAG = "[phone] ";
     private static int ringTimer;
     private static KeyMapping openKey;
 
     @Override
     public void onInitializeClient() {
+        Contacts.load();
         openKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.phonemod.phone", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UP, KeyMapping.Category.MISC));
 
         ClientPlayNetworking.registerGlobalReceiver(Net.ToClient.TYPE, (packet, context) -> receive(packet));
 
-        // texts from a server without the mod arrive as ordinary /msg whispers
-        ClientReceiveMessageEvents.CHAT.register((message, signed, sender, params, time) -> {
-            if (sender == null || !params.chatType().is(ChatType.MSG_COMMAND_INCOMING)) return;
+        // Phone texts sent with /msg carry a tag, so they can be kept out of the chat box.
+        ClientReceiveMessageEvents.ALLOW_CHAT.register((message, signed, sender, params, time) -> {
             String text = signed != null ? signed.signedContent() : message.getString();
-            receive(new Net.ToClient("msg", sender.name(), text));
+            boolean fromPhone = text.startsWith(TAG);
+            if (params.chatType().is(ChatType.MSG_COMMAND_OUTGOING)) return !fromPhone;
+            if (sender == null || !params.chatType().is(ChatType.MSG_COMMAND_INCOMING)) return true;
+            receive(new Net.ToClient("msg", sender.name(), fromPhone ? text.substring(TAG.length()) : text));
+            return !fromPhone;
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
@@ -84,7 +89,11 @@ public class PhoneClient implements ClientModInitializer {
             Minecraft client = Minecraft.getInstance();
             String line = text.strip();
             if (client.player == null || line.isEmpty()) return;
-            client.player.connection.sendCommand("msg " + target + " " + line);
+            if (client.getConnection().getPlayerInfo(target) == null) {
+                popup(target + " is offline");
+                return;
+            }
+            client.player.connection.sendCommand("msg " + target + " " + TAG + line);
             chat(target).add(new Message(true, line));
         } else {
             popup("Calls need the mod on the server");
