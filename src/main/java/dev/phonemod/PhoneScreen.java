@@ -17,7 +17,13 @@ import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.util.Util;
 import org.lwjgl.glfw.GLFW;
 
+import net.fabricmc.loader.api.FabricLoader;
+
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Random;
 import java.time.LocalDate;
 import java.util.Locale;
 
@@ -40,7 +46,7 @@ public class PhoneScreen extends Screen {
     private static final int SLATE = 0xFF686478;
     private static final int RED = 0xFFD23C46;
 
-    private enum Page {HOME, PEOPLE, CHAT, SETTINGS, CLOCK, COMPASS, LOCK, TIKTOK, PICKER, VIEW}
+    private enum Page {HOME, PEOPLE, CHAT, SETTINGS, CLOCK, COMPASS, LOCK, TIKTOK, PICKER, VIEW, GAME}
 
     private record Button(int x, int y, int w, int h, Runnable action) {
     }
@@ -153,6 +159,8 @@ public class PhoneScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+        hoverX = mouseX - left;
+        hoverY = mouseY - top;
         buttons.clear();
         String time = LocalTime.now().format(DateTimeFormatter.ofPattern("H:mm"));
         g.text(font, time, left + 10, top + 8, WHITE, false);
@@ -182,6 +190,7 @@ public class PhoneScreen extends Screen {
                 case CHAT -> drawChat(g);
                 case PICKER -> drawPicker(g);
                 case VIEW -> drawView(g);
+                case GAME -> drawGame(g);
                 case SETTINGS -> drawSettings(g);
             }
         }
@@ -204,6 +213,7 @@ public class PhoneScreen extends Screen {
         icon(g, "compass", "Compass", 97, 25, () -> open(Page.COMPASS));
         icon(g, "video", "Video", 68, 61, () -> open(Page.PEOPLE));
         icon(g, "tiktok", "TikTok", 97, 61, () -> open(Page.TIKTOK));
+        icon(g, "gemgrid", "Gem Grid", 9, 97, () -> open(Page.GAME));
         icon(g, "camera", "Camera", 9, 61, () -> {
             Held.out = false;
             onClose();
@@ -395,6 +405,114 @@ public class PhoneScreen extends Screen {
     private void drawView(GuiGraphicsExtractor g) {
         small(g, left + 6, top + 21, 16, "<", SLATE, () -> open(Page.CHAT));
         picture(g, viewing, left + 7, top + 78, 116, 65);
+    }
+
+    private static final int[] GEMS = {0, 0xFF5AC8FA, 0xFFFF6482, 0xFFFFC446, 0xFF78DC82, 0xFFB482FF};
+    private static final int CELL = 14;
+    private static final int BOARD_X = 9;
+    private static final int BOARD_Y = 48;
+    private static final Path BEST_FILE = FabricLoader.getInstance().getConfigDir().resolve("phonemod_gemgrid.txt");
+    private static GemGrid game;
+    private static int best = -1;
+    private static int held;
+    private int hoverX;
+    private int hoverY;
+
+    private void gem(GuiGraphicsExtractor g, int x, int y, int size, int colour) {
+        g.fill(x, y, x + size - 1, y + size - 1, colour);
+        g.fill(x, y, x + size - 1, y + 1, 0x90FFFFFF);
+        g.fill(x, y, x + 1, y + size - 1, 0x60FFFFFF);
+        g.fill(x + 1, y + size - 2, x + size - 1, y + size - 1, 0x70000000);
+        g.fill(x + size / 2 - 2, y + size / 2 - 2, x + size / 2 + 1, y + size / 2 + 1, 0x50FFFFFF);
+    }
+
+    private static void loadBest() {
+        best = 0;
+        try {
+            if (Files.exists(BEST_FILE)) best = Integer.parseInt(Files.readString(BEST_FILE).strip());
+        } catch (IOException | NumberFormatException e) {
+            System.err.println("Phone Mod could not read the best score: " + e.getMessage());
+        }
+    }
+
+    private void placeGem(int column, int row) {
+        if (game.place(held, column, row) < 0) return;
+        for (int i = 0; i < 3 && game.pieces[held] == null; i++) held = (held + 1) % 3;
+        if (game.score > best) {
+            best = game.score;
+            try {
+                Files.writeString(BEST_FILE, Integer.toString(best));
+            } catch (IOException e) {
+                System.err.println("Phone Mod could not save the best score: " + e.getMessage());
+            }
+        }
+    }
+
+    private void drawGame(GuiGraphicsExtractor g) {
+        if (game == null) game = new GemGrid(new Random());
+        if (best < 0) loadBest();
+        screenFill(g, 20, H - 10, 0xF01A1636, 0xF00C0A1C);
+        g.centeredText(font, "Score " + game.score, left + W / 2, top + 24, WHITE);
+        g.centeredText(font, "Best " + best, left + W / 2, top + 35, GREY);
+
+        for (int row = 0; row < GemGrid.SIZE; row++) {
+            for (int column = 0; column < GemGrid.SIZE; column++) {
+                int x = left + BOARD_X + column * CELL;
+                int y = top + BOARD_Y + row * CELL;
+                if (game.board[row][column] == 0) {
+                    g.fill(x, y, x + CELL - 1, y + CELL - 1, 0xFF2A2650);
+                } else {
+                    gem(g, x, y, CELL, GEMS[game.board[row][column]]);
+                }
+            }
+        }
+
+        boolean over = game.over();
+        String[] piece = game.pieces[held];
+        // a faded copy under the mouse shows where the piece would land
+        int column = Math.floorDiv(hoverX - BOARD_X, CELL);
+        int row = Math.floorDiv(hoverY - BOARD_Y, CELL);
+        if (piece != null && !over && column >= 0 && row >= 0 && column < GemGrid.SIZE && row < GemGrid.SIZE) {
+            int atColumn = column - (piece[0].length() - 1) / 2;
+            int atRow = row - (piece.length - 1) / 2;
+            if (game.fits(piece, atColumn, atRow)) {
+                for (int y = 0; y < piece.length; y++) {
+                    for (int x = 0; x < piece[y].length(); x++) {
+                        if (piece[y].charAt(x) != '#') continue;
+                        int px = left + BOARD_X + (atColumn + x) * CELL;
+                        int py = top + BOARD_Y + (atRow + y) * CELL;
+                        g.fill(px, py, px + CELL - 1, py + CELL - 1, GEMS[game.colours[held]] & 0x90FFFFFF);
+                    }
+                }
+                button(left + BOARD_X + column * CELL, top + BOARD_Y + row * CELL, CELL, CELL,
+                        () -> placeGem(atColumn, atRow));
+            }
+        }
+
+        if (over) {
+            round(g, left + 18, top + 84, W - 36, 44, 0xF0141022);
+            g.centeredText(font, "No more moves", left + W / 2, top + 91, WHITE);
+            small(g, left + 33, top + 106, W - 66, "Play again", GREEN, () -> {
+                game = new GemGrid(new Random());
+                held = 0;
+            });
+        }
+
+        for (int i = 0; i < 3; i++) {
+            int index = i;
+            int slot = left + 9 + i * 38;
+            g.fill(slot, top + 168, slot + 36, top + 206, i == held ? 0xFF4A3C8C : 0xFF211D42);
+            String[] shape = game.pieces[i];
+            if (shape == null) continue;
+            int startX = slot + 18 - shape[0].length() * 7 / 2;
+            int startY = top + 187 - shape.length * 7 / 2;
+            for (int y = 0; y < shape.length; y++) {
+                for (int x = 0; x < shape[y].length(); x++) {
+                    if (shape[y].charAt(x) == '#') gem(g, startX + x * 7, startY + y * 7, 7, GEMS[game.colours[i]]);
+                }
+            }
+            button(slot, top + 168, 36, 38, () -> held = index);
+        }
     }
 
     private void drawChat(GuiGraphicsExtractor g) {
