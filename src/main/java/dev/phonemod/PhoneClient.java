@@ -4,12 +4,14 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.network.chat.ChatType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
@@ -45,6 +47,13 @@ public class PhoneClient implements ClientModInitializer {
 
         ClientPlayNetworking.registerGlobalReceiver(Net.ToClient.TYPE, (packet, context) -> receive(packet));
 
+        // texts from a server without the mod arrive as ordinary /msg whispers
+        ClientReceiveMessageEvents.CHAT.register((message, signed, sender, params, time) -> {
+            if (sender == null || !params.chatType().is(ChatType.MSG_COMMAND_INCOMING)) return;
+            String text = signed != null ? signed.signedContent() : message.getString();
+            receive(new Net.ToClient("msg", sender.name(), text));
+        });
+
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (openKey.consumeClick()) {
                 if (client.screen == null) client.setScreen(new PhoneScreen());
@@ -67,8 +76,19 @@ public class PhoneClient implements ClientModInitializer {
         });
     }
 
+    /** Uses the phone mod on the server if it is there, otherwise texts go through /msg. */
     public static void send(String action, String target, String text) {
-        ClientPlayNetworking.send(new Net.ToServer(action, target, text));
+        if (ClientPlayNetworking.canSend(Net.ToServer.TYPE)) {
+            ClientPlayNetworking.send(new Net.ToServer(action, target, text));
+        } else if (action.equals("msg")) {
+            Minecraft client = Minecraft.getInstance();
+            String line = text.strip();
+            if (client.player == null || line.isEmpty()) return;
+            client.player.connection.sendCommand("msg " + target + " " + line);
+            chat(target).add(new Message(true, line));
+        } else {
+            popup("Calls need the mod on the server");
+        }
     }
 
     private static void receive(Net.ToClient packet) {
