@@ -74,7 +74,6 @@ public class PhoneScreen extends Screen {
             input.setMaxLength(page == Page.CHAT ? 200 : 17);
             input.setHint(Component.literal(page == Page.CHAT ? "Message" : "Add a name"));
             addRenderableWidget(input);
-            setInitialFocus(input);
         }
     }
 
@@ -96,7 +95,6 @@ public class PhoneScreen extends Screen {
     /** Draws the phone itself from its picture, at double size. */
     @Override
     public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-        g.fill(0, 0, width, height, 0x80000000);
         float left1 = 1 - Math.min(1f, (System.currentTimeMillis() - openedAt) / 250f);
         int rest = (height - H) / 2;
         top = rest + (int) (left1 * left1 * (height - rest));
@@ -106,7 +104,20 @@ public class PhoneScreen extends Screen {
         drawBody(g);
     }
 
+    boolean typing() {
+        return input != null && getFocused() == input;
+    }
+
     private void drawBody(GuiGraphicsExtractor g) {
+        // the sides of the phone, stacked behind it so it has some thickness
+        for (int depth = 7; depth > 0; depth--) {
+            int shade = 0xFF000000 | (34 + (7 - depth) * 9) * 0x010101;
+            int x = left + depth;
+            int y = top + depth / 2;
+            g.fill(x + 16, y, x + W - 16, y + H, shade);
+            g.fill(x, y + 16, x + W, y + H - 16, shade);
+            g.fill(x + 6, y + 4, x + W - 6, y + H - 4, shade);
+        }
         g.pose().pushMatrix();
         g.pose().translate(left, top);
         g.pose().scale(1 / 3f, 1 / 3f);
@@ -526,6 +537,7 @@ public class PhoneScreen extends Screen {
             CallState before = PhoneClient.callState;
             for (Button b : List.copyOf(buttons)) {
                 if (event.x() >= b.x && event.x() < b.x + b.w && event.y() >= b.y && event.y() < b.y + b.h) {
+                    setFocused(null);
                     b.action.run();
                     if (before != PhoneClient.callState) rebuildWidgets();
                     return true;

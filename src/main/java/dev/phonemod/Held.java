@@ -36,19 +36,10 @@ public final class Held {
         }
         int width = g.guiWidth();
         int height = g.guiHeight();
-        float scale = Math.min(1f, height * 0.72f / 230f);
+        float scale = Math.min(1f, height * 0.68f / 230f);
         float rise = 1 - Math.min(1f, (System.currentTimeMillis() - since) / 250f);
-        float x = width - 130 * scale - 22;
-        float y = height - 230 * scale - 18 + rise * rise * height;
-
-        // your own arm, reaching in from the corner
-        g.pose().pushMatrix();
-        g.pose().translate(x + 112 * scale, y + 190 * scale);
-        g.pose().rotate(-0.6f);
-        g.pose().scale(11 * scale, 11 * scale);
-        g.blit(RenderPipelines.GUI_TEXTURED, client.player.getSkin().body().texturePath(),
-                -2, 0, 44, 20, 4, 12, 64, 64);
-        g.pose().popMatrix();
+        float x = width - 130 * scale - width * 0.13f;
+        float y = height - 230 * scale - height * 0.07f + rise * rise * height;
 
         phone().drawInHand(g, x, y, scale);
     }
