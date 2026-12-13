@@ -18,6 +18,8 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 
 public class PhoneScreen extends Screen {
     private static final int W = 130;
@@ -53,12 +55,17 @@ public class PhoneScreen extends Screen {
         left = (width - W) / 2;
         top = (height - H) / 2;
         input = null;
-        if (page == Page.CHAT && PhoneClient.callState == CallState.NONE) {
-            input = new EditBox(font, left + 10, top + H - 30, W - 20, 16, Component.literal("Message"));
-            input.setMaxLength(200);
+        if (wantsInput()) {
+            input = new EditBox(font, left + 10, top + H - 30, W - 20, 16, Component.literal("Type here"));
+            input.setMaxLength(page == Page.CHAT ? 200 : 17);
+            input.setHint(Component.literal(page == Page.CHAT ? "Message" : "Add a name"));
             addRenderableWidget(input);
             setInitialFocus(input);
         }
+    }
+
+    private boolean wantsInput() {
+        return (page == Page.CHAT || page == Page.PEOPLE) && PhoneClient.callState == CallState.NONE;
     }
 
     @Override
@@ -196,27 +203,42 @@ public class PhoneScreen extends Screen {
     }
 
     private void drawPeople(GuiGraphicsExtractor g) {
-        g.text(font, "Friends online", left + 8, top + 20, WHITE, false);
+        g.text(font, "Chats", left + 10, top + 22, WHITE, false);
         String me = minecraft.player.getScoreboardName();
-        List<PlayerInfo> people = new ArrayList<>(minecraft.getConnection().getOnlinePlayers());
-        people.removeIf(info -> info.getProfile().name().equals(me));
-        if (people.isEmpty()) {
-            g.centeredText(font, "Nobody else online", left + W / 2, top + 90, GREY);
+        // added names first come from the contact list, then anyone else online or who texted
+        Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        names.addAll(Contacts.NAMES);
+        names.addAll(PhoneClient.CHATS.keySet());
+        for (PlayerInfo info : minecraft.getConnection().getOnlinePlayers()) {
+            names.add(info.getProfile().name());
         }
-        scroll = Math.max(0, Math.min(scroll, people.size() - 7));
+        names.remove(me);
+        List<String> people = new ArrayList<>(names);
+        if (people.isEmpty()) {
+            g.centeredText(font, "Add a friend below", left + W / 2, top + 90, GREY);
+        }
+        scroll = Math.max(0, Math.min(scroll, people.size() - 6));
         int y = top + 34;
-        for (int i = scroll; i < people.size() && i < scroll + 7; i++) {
-            PlayerInfo info = people.get(i);
-            String name = info.getProfile().name();
+        for (int i = scroll; i < people.size() && i < scroll + 6; i++) {
+            String name = people.get(i);
+            PlayerInfo info = minecraft.getConnection().getPlayerInfo(name);
             round(g, left + 6, y, W - 12, 24, 0xE0141022);
-            PlayerFaceExtractor.extractRenderState(g, info.getSkin(), left + 10, y + 4, 16);
+            if (info != null) PlayerFaceExtractor.extractRenderState(g, info.getSkin(), left + 10, y + 4, 16);
             int unread = PhoneClient.UNREAD.getOrDefault(name, 0);
-            g.text(font, font.plainSubstrByWidth(name, 52), left + 30, y + 8, unread > 0 ? 0xFFFFD25A : WHITE, false);
+            int colour = unread > 0 ? 0xFFFFD25A : info != null ? WHITE : GREY;
+            g.text(font, font.plainSubstrByWidth(name, 52), left + 30, y + 8, colour, false);
             small(g, left + W - 46, y + 4, 18, "@", GREEN, () -> {
                 chatWith = name;
                 open(Page.CHAT);
             });
-            small(g, left + W - 26, y + 4, 18, "C", BLUE, () -> PhoneClient.send("call", name, ""));
+            if (info != null) {
+                small(g, left + W - 26, y + 4, 18, "C", BLUE, () -> PhoneClient.send("call", name, ""));
+            } else if (Contacts.NAMES.contains(name)) {
+                small(g, left + W - 26, y + 4, 18, "x", SLATE, () -> {
+                    Contacts.NAMES.remove(name);
+                    Contacts.save();
+                });
+            }
             y += 26;
         }
     }
@@ -319,8 +341,13 @@ public class PhoneScreen extends Screen {
     public boolean keyPressed(KeyEvent event) {
         if (input != null && input.isFocused()
                 && (event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_KP_ENTER)) {
-            if (!input.getValue().isBlank()) {
-                PhoneClient.send("msg", chatWith, input.getValue());
+            String typed = input.getValue().strip();
+            if (page == Page.CHAT && !typed.isEmpty()) {
+                PhoneClient.send("msg", chatWith, typed);
+                input.setValue("");
+            } else if (page == Page.PEOPLE && Contacts.valid(typed)) {
+                Contacts.NAMES.add(typed);
+                Contacts.save();
                 input.setValue("");
             }
             return true;
@@ -331,7 +358,6 @@ public class PhoneScreen extends Screen {
     @Override
     public void tick() {
         // hide the typing box while a call is on screen, bring it back after
-        boolean wantsInput = page == Page.CHAT && PhoneClient.callState == CallState.NONE;
-        if (wantsInput != (input != null)) rebuildWidgets();
+        if (wantsInput() != (input != null)) rebuildWidgets();
     }
 }
