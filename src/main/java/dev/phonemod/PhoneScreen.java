@@ -40,7 +40,7 @@ public class PhoneScreen extends Screen {
     private static final int SLATE = 0xFF686478;
     private static final int RED = 0xFFD23C46;
 
-    private enum Page {HOME, PEOPLE, CHAT, SETTINGS, CLOCK, COMPASS, LOCK, TIKTOK}
+    private enum Page {HOME, PEOPLE, CHAT, SETTINGS, CLOCK, COMPASS, LOCK, TIKTOK, PICKER, VIEW}
 
     private record Button(int x, int y, int w, int h, Runnable action) {
     }
@@ -55,6 +55,7 @@ public class PhoneScreen extends Screen {
     private float handScale;
     private String chatWith = "";
     private EditBox input;
+    private Identifier viewing;
     private int scroll;
     private int left;
     private int top;
@@ -70,7 +71,7 @@ public class PhoneScreen extends Screen {
         top = (height - H) / 2;
         input = null;
         if (wantsInput()) {
-            input = new EditBox(font, left + 10, top + H - 30, W - 20, 16, Component.literal("Type here"));
+            input = new EditBox(font, left + 10, top + H - 30, page == Page.CHAT ? W - 40 : W - 20, 16, Component.literal("Type here"));
             input.setMaxLength(page == Page.CHAT ? 200 : 17);
             input.setHint(Component.literal(page == Page.CHAT ? "Message" : "Add a name"));
             addRenderableWidget(input);
@@ -179,6 +180,8 @@ public class PhoneScreen extends Screen {
                 case COMPASS -> drawCompass(g);
                 case PEOPLE -> drawPeople(g);
                 case CHAT -> drawChat(g);
+                case PICKER -> drawPicker(g);
+                case VIEW -> drawView(g);
                 case SETTINGS -> drawSettings(g);
             }
         }
@@ -362,22 +365,71 @@ public class PhoneScreen extends Screen {
         }
     }
 
+    private void picture(GuiGraphicsExtractor g, Identifier id, int x, int y, int w, int h) {
+        g.blit(RenderPipelines.GUI_TEXTURED, id, x, y, 0, 0, w, h, w, h);
+    }
+
+    private void drawPicker(GuiGraphicsExtractor g) {
+        small(g, left + 6, top + 21, 16, "<", SLATE, () -> open(Page.CHAT));
+        g.text(font, "Send a photo", left + 28, top + 25, WHITE, false);
+        if (Pictures.RECENT.isEmpty()) {
+            g.centeredText(font, "No photos yet", left + W / 2, top + 90, WHITE);
+            g.centeredText(font, "Use the Camera app", left + W / 2, top + 104, GREY);
+        }
+        int i = 0;
+        for (var entry : Pictures.RECENT.entrySet()) {
+            int x = left + 9 + i % 2 * 58;
+            int y = top + 46 + i / 2 * 40;
+            g.fill(x, y, x + 54, y + 32, 0xC0141022);
+            if (entry.getValue() != null) {
+                picture(g, entry.getValue(), x + 1, y + 1, 52, 30);
+                button(x, y, 54, 32, () -> {
+                    Pictures.send(chatWith, entry.getKey());
+                    open(Page.CHAT);
+                });
+            }
+            i++;
+        }
+    }
+
+    private void drawView(GuiGraphicsExtractor g) {
+        small(g, left + 6, top + 21, 16, "<", SLATE, () -> open(Page.CHAT));
+        picture(g, viewing, left + 7, top + 78, 116, 65);
+    }
+
     private void drawChat(GuiGraphicsExtractor g) {
         PhoneClient.UNREAD.remove(chatWith);
-        small(g, left + 6, top + 16, 16, "<", SLATE, () -> open(Page.PEOPLE));
-        face(g, chatWith, left + 26, top + 18, 12);
-        g.text(font, font.plainSubstrByWidth(chatWith, 42), left + 42, top + 20, WHITE, false);
-        app(g, "call", W - 44, 16, 16, () -> PhoneClient.send("call", chatWith, ""));
-        app(g, "video", W - 26, 16, 16, () -> PhoneClient.send("call", chatWith, "video"));
+        small(g, left + 6, top + 21, 16, "<", SLATE, () -> open(Page.PEOPLE));
+        face(g, chatWith, left + 26, top + 23, 12);
+        g.text(font, font.plainSubstrByWidth(chatWith, 42), left + 42, top + 25, WHITE, false);
+        app(g, "call", W - 44, 21, 16, () -> PhoneClient.send("call", chatWith, ""));
+        app(g, "video", W - 26, 21, 16, () -> PhoneClient.send("call", chatWith, "video"));
+
+        app(g, "photos", W - 27, H - 30, 16, () -> {
+            Pictures.loadRecent();
+            open(Page.PICKER);
+        });
 
         List<PhoneClient.Message> messages = PhoneClient.chat(chatWith);
         int y = top + H - 36;
         for (int i = messages.size() - 1; i >= 0; i--) {
             PhoneClient.Message message = messages.get(i);
+            if (message.picture() != null) {
+                y -= 41;
+                if (y < top + 40) break;
+                int px = message.mine() ? left + W - 72 : left + 8;
+                g.fill(px, y, px + 64, y + 38, message.mine() ? PURPLE : 0xF02A2442);
+                picture(g, message.picture(), px + 2, y + 2, 60, 34);
+                button(px, y, 64, 38, () -> {
+                    viewing = message.picture();
+                    open(Page.VIEW);
+                });
+                continue;
+            }
             List<FormattedCharSequence> lines = font.split(Component.literal(message.text()), 90);
             int bubble = lines.size() * 10 + 4;
             y -= bubble + 3;
-            if (y < top + 36) break;
+            if (y < top + 40) break;
             int textWidth = lines.stream().mapToInt(line -> font.width(line)).max().orElse(0);
             int x = message.mine() ? left + W - 14 - textWidth : left + 8;
             round(g, x, y, textWidth + 6, bubble, message.mine() ? PURPLE : 0xF02A2442);

@@ -27,7 +27,10 @@ import java.util.List;
 import java.util.Map;
 
 public class PhoneClient implements ClientModInitializer {
-    public record Message(boolean mine, String text) {
+    public record Message(boolean mine, String text, Identifier picture) {
+        public Message(boolean mine, String text) {
+            this(mine, text, null);
+        }
     }
 
     public enum CallState {NONE, DIALING, RINGING, ACTIVE}
@@ -77,6 +80,7 @@ public class PhoneClient implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             Direct.tick();
+            Pictures.tick(client);
             TikTok.tick(client);
             while (nextKey.consumeClick()) TikTok.next();
             walkWithPhoneOpen(client);
@@ -110,6 +114,7 @@ public class PhoneClient implements ClientModInitializer {
             UNREAD.clear();
             callState = CallState.NONE;
             Direct.reset();
+            Pictures.reset();
             TikTok.close();
             Held.reset();
         });
@@ -147,12 +152,19 @@ public class PhoneClient implements ClientModInitializer {
         String other = packet.other();
         switch (packet.event()) {
             case "msg" -> {
+                if (packet.text().startsWith(Pictures.MARK)) {
+                    Pictures.piece(other, packet.text());
+                    return;
+                }
                 chat(other).add(new Message(false, packet.text()));
                 UNREAD.merge(other, 1, Integer::sum);
                 popup("New message from " + other);
                 play(SoundEvents.NOTE_BLOCK_CHIME.value());
             }
-            case "sent" -> chat(other).add(new Message(true, packet.text()));
+            case "sent" -> {
+                // photo pieces get one bubble of their own once they have all gone
+                if (!packet.text().startsWith(Pictures.MARK)) chat(other).add(new Message(true, packet.text()));
+            }
             case "dialing" -> setCall(CallState.DIALING, other);
             case "ring" -> {
                 setCall(CallState.RINGING, other);
