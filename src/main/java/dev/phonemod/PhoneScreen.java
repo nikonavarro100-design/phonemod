@@ -13,7 +13,10 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.component.ResolvableProfile;
+import net.minecraft.util.Util;
 import org.lwjgl.glfw.GLFW;
+
+import java.io.File;
 
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
@@ -34,7 +37,7 @@ public class PhoneScreen extends Screen {
     private static final int SLATE = 0xFF686478;
     private static final int RED = 0xFFD23C46;
 
-    private enum Page {HOME, PEOPLE, CHAT, SETTINGS}
+    private enum Page {HOME, PEOPLE, CHAT, SETTINGS, CLOCK, COMPASS}
 
     private record Button(int x, int y, int w, int h, Runnable action) {
     }
@@ -98,31 +101,35 @@ public class PhoneScreen extends Screen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
         buttons.clear();
-        String time = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"));
-        if (page != Page.HOME || PhoneClient.callState != CallState.NONE) {
-            g.text(font, time, left + 10, top + 7, WHITE, false);
-        } else {
-            for (int i = 0; i < 3; i++) {
-                g.fill(left + 12 + i * 4, top + 13 - i * 2, left + 14 + i * 4, top + 15, WHITE);
-            }
+        String time = LocalTime.now().format(DateTimeFormatter.ofPattern("H:mm"));
+        g.text(font, time, left + 10, top + 8, WHITE, false);
+        // pill in the middle, green with a timer while on a call
+        boolean onCall = PhoneClient.callState == CallState.ACTIVE;
+        round(g, left + 41, top + 5, 46, 13, onCall ? GREEN : 0xFF050507);
+        if (onCall) {
+            long seconds = (System.currentTimeMillis() - PhoneClient.callStart) / 1000;
+            g.centeredText(font, String.format("%d:%02d", seconds / 60, seconds % 60), left + 64, top + 8, WHITE);
         }
-        g.outline(left + W - 26, top + 7, 13, 8, WHITE);
-        g.fill(left + W - 24, top + 9, left + W - 17, top + 13, WHITE);
-        g.fill(left + W - 13, top + 9, left + W - 11, top + 13, WHITE);
+        for (int i = 0; i < 4; i++) {
+            g.fill(left + 91 + i * 3, top + 13 - i * 2, left + 93 + i * 3, top + 15, WHITE);
+        }
+        g.fill(left + 106, top + 8, left + 119, top + 15, WHITE);
+        g.fill(left + 119, top + 10, left + 121, top + 13, WHITE);
 
         if (PhoneClient.callState != CallState.NONE) {
             drawCall(g);
         } else {
             switch (page) {
-                case HOME -> drawHome(g, time);
+                case HOME -> drawHome(g);
+                case CLOCK -> drawClock(g);
+                case COMPASS -> drawCompass(g);
                 case PEOPLE -> drawPeople(g);
                 case CHAT -> drawChat(g);
                 case SETTINGS -> drawSettings(g);
             }
         }
 
-        boolean homeShowing = page == Page.HOME && PhoneClient.callState == CallState.NONE;
-        if (!homeShowing && System.currentTimeMillis() < PhoneClient.noticeUntil) {
+        if (System.currentTimeMillis() < PhoneClient.noticeUntil) {
             round(g, left + 8, top + 58, W - 16, 24, 0xF0141022);
             g.centeredText(font, font.plainSubstrByWidth(PhoneClient.notice, W - 22), left + W / 2, top + 66, WHITE);
         }
@@ -133,45 +140,56 @@ public class PhoneScreen extends Screen {
         super.extractRenderState(g, mouseX, mouseY, delta);
     }
 
-    private void drawHome(GuiGraphicsExtractor g, String time) {
-        bigClock(g, time, left + 29, top + 28);
-        drawCard(g);
+    private void drawHome(GuiGraphicsExtractor g) {
+        icon(g, "call", "Phone", 9, 25, () -> open(Page.PEOPLE));
+        icon(g, "person", "Contacts", 38, 25, () -> open(Page.PEOPLE));
+        icon(g, "clock", "Clock", 68, 25, () -> open(Page.CLOCK));
+        icon(g, "compass", "Compass", 97, 25, () -> open(Page.COMPASS));
+        icon(g, "camera", "Camera", 9, 61, () -> {
+            onClose();
+            PhoneClient.photoIn = 5;
+        });
+        icon(g, "photos", "Photos", 38, 61,
+                () -> Util.getPlatform().openFile(new File(minecraft.gameDirectory, "screenshots")));
 
-        app(g, "msg", 36, 98, 26, () -> open(Page.PEOPLE));
-        app(g, "call", 68, 98, 26, () -> open(Page.PEOPLE));
-        app(g, "person", 36, 130, 26, () -> open(Page.PEOPLE));
-        app(g, "gear", 68, 130, 26, () -> open(Page.SETTINGS));
+        round(g, left + 39, top + 166, 52, 14, 0xA0101014);
+        g.centeredText(font, "Search", left + W / 2, top + 169, 0xFFD0D0DC);
+        button(left + 39, top + 166, 52, 14, () -> open(Page.PEOPLE));
 
-        small(g, left + 30, top + 159, W - 60, "Wallpaper", SLATE, () -> open(Page.SETTINGS));
-
-        round(g, left + 14, top + 178, W - 28, 26, 0x90000000);
-        app(g, "msg", 30, 182, 18, () -> open(Page.PEOPLE));
-        app(g, "call", 56, 182, 18, () -> open(Page.PEOPLE));
-        app(g, "person", 82, 182, 18, () -> open(Page.PEOPLE));
-
+        round(g, left + 8, top + 184, W - 16, 32, 0x80B4B4C8);
+        app(g, "walls", 17, 188, 24, () -> open(Page.SETTINGS));
+        app(g, "gear", 53, 188, 24, () -> open(Page.SETTINGS));
+        app(g, "msg", 89, 188, 24, () -> open(Page.PEOPLE));
         int unread = PhoneClient.UNREAD.values().stream().mapToInt(Integer::intValue).sum();
         if (unread > 0) {
-            round(g, left + 55, top + 93, 12, 11, RED);
-            g.centeredText(font, String.valueOf(Math.min(unread, 9)), left + 61, top + 95, WHITE);
+            round(g, left + 107, top + 184, 11, 11, RED);
+            g.centeredText(font, String.valueOf(Math.min(unread, 9)), left + 113, top + 186, WHITE);
         }
     }
 
-    /** The message card under the clock. */
-    private void drawCard(GuiGraphicsExtractor g) {
-        round(g, left + 14, top + 58, W - 28, 34, 0xF0141022);
-        String who = minecraft.player.getScoreboardName();
-        String title = who;
-        String line = "No new messages";
-        if (!PhoneClient.UNREAD.isEmpty()) {
-            who = PhoneClient.UNREAD.keySet().iterator().next();
-            title = who;
-            List<PhoneClient.Message> chat = PhoneClient.chat(who);
-            line = chat.get(chat.size() - 1).text();
-        }
-        if (System.currentTimeMillis() < PhoneClient.noticeUntil) line = PhoneClient.notice;
-        face(g, who, left + 19, top + 66, 18);
-        g.text(font, font.plainSubstrByWidth(title, 68), left + 42, top + 65, WHITE, false);
-        g.text(font, font.plainSubstrByWidth(line, 68), left + 42, top + 77, GREY, false);
+    /** An app with its name under it in small letters. */
+    private void icon(GuiGraphicsExtractor g, String texture, String label, int x, int y, Runnable action) {
+        app(g, texture, x, y, 24, action);
+        g.pose().pushMatrix();
+        g.pose().translate(left + x + 12, top + y + 26);
+        g.pose().scale(0.6f, 0.6f);
+        g.centeredText(font, label, 0, 0, WHITE);
+        g.pose().popMatrix();
+    }
+
+    private void drawClock(GuiGraphicsExtractor g) {
+        g.centeredText(font, "Your time", left + W / 2, top + 50, GREY);
+        bigClock(g, LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")), left + 29, top + 66);
+    }
+
+    private void drawCompass(GuiGraphicsExtractor g) {
+        var player = minecraft.player;
+        var pos = player.blockPosition();
+        round(g, left + 14, top + 50, W - 28, 90, 0xE0141022);
+        g.centeredText(font, "Facing " + player.getDirection().getName(), left + W / 2, top + 62, WHITE);
+        g.centeredText(font, "X: " + pos.getX(), left + W / 2, top + 86, WHITE);
+        g.centeredText(font, "Y: " + pos.getY(), left + W / 2, top + 100, WHITE);
+        g.centeredText(font, "Z: " + pos.getZ(), left + W / 2, top + 114, WHITE);
     }
 
     private void bigClock(GuiGraphicsExtractor g, String time, int x, int y) {
@@ -198,8 +216,8 @@ public class PhoneScreen extends Screen {
     private void app(GuiGraphicsExtractor g, String icon, int x, int y, int size, Runnable action) {
         g.pose().pushMatrix();
         g.pose().translate(left + x, top + y);
-        g.pose().scale(size / 13f, size / 13f);
-        g.blit(RenderPipelines.GUI_TEXTURED, art(icon), 0, 0, 0, 0, 13, 13, 13, 13);
+        g.pose().scale(size / 24f, size / 24f);
+        g.blit(RenderPipelines.GUI_TEXTURED, art(icon), 0, 0, 0, 0, 24, 24, 24, 24);
         g.pose().popMatrix();
         button(left + x, top + y, size, size, action);
     }
