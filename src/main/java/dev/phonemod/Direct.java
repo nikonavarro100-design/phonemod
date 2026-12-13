@@ -43,7 +43,7 @@ public final class Direct {
                 } else if (PhoneClient.callState == CallState.NONE) {
                     caller = true;
                     ringStart = System.currentTimeMillis();
-                    whisper(target, CALL + "ring");
+                    whisper(target, CALL + (text.equals("video") ? "ring video" : "ring"));
                     PhoneClient.receive(new Net.ToClient("dialing", target, ""));
                 }
             }
@@ -77,7 +77,7 @@ public final class Direct {
                 if (PhoneClient.callState == CallState.NONE) {
                     caller = false;
                     ringStart = System.currentTimeMillis();
-                    PhoneClient.receive(new Net.ToClient("ring", from, ""));
+                    PhoneClient.receive(new Net.ToClient("ring", from, parts.length > 1 && parts[1].equals("video") ? "video" : ""));
                 } else {
                     whisper(from, CALL + "busy");
                 }

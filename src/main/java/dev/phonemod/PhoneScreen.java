@@ -5,6 +5,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.PlayerFaceExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.multiplayer.PlayerInfo;
@@ -72,7 +73,7 @@ public class PhoneScreen extends Screen {
     }
 
     private boolean wantsInput() {
-        return (page == Page.CHAT || page == Page.PEOPLE) && PhoneClient.callState == CallState.NONE;
+        return page == Page.CHAT && !callShowing() || page == Page.PEOPLE && PhoneClient.callState == CallState.NONE;
     }
 
     @Override
@@ -125,7 +126,7 @@ public class PhoneScreen extends Screen {
         g.fill(left + 106, top + 8, left + 119, top + 15, WHITE);
         g.fill(left + 119, top + 10, left + 121, top + 13, WHITE);
 
-        if (PhoneClient.callState != CallState.NONE) {
+        if (callShowing()) {
             drawCall(g);
         } else {
             switch (page) {
@@ -155,6 +156,7 @@ public class PhoneScreen extends Screen {
         icon(g, "person", "Contacts", 38, 25, () -> open(Page.PEOPLE));
         icon(g, "clock", "Clock", 68, 25, () -> open(Page.CLOCK));
         icon(g, "compass", "Compass", 97, 25, () -> open(Page.COMPASS));
+        icon(g, "video", "Video", 68, 61, () -> open(Page.PEOPLE));
         icon(g, "camera", "Camera", 9, 61, () -> {
             onClose();
             PhoneClient.photoIn = 5;
@@ -272,20 +274,21 @@ public class PhoneScreen extends Screen {
             int unread = PhoneClient.UNREAD.getOrDefault(name, 0);
             int colour = unread > 0 ? 0xFFFFD25A : info != null ? WHITE : GREY;
             // shrink long names so the whole thing fits
-            float fit = Math.min(1f, 53f / font.width(name));
+            float fit = Math.min(1f, 36f / font.width(name));
             g.pose().pushMatrix();
             g.pose().translate(left + 29, y + 12 - 4 * fit);
             g.pose().scale(fit, fit);
             g.text(font, name, 0, 0, colour, false);
             g.pose().popMatrix();
-            small(g, left + W - 46, y + 4, 18, "C", GREEN, () -> {
+            small(g, left + 68, y + 4, 16, "C", GREEN, () -> {
                 chatWith = name;
                 open(Page.CHAT);
             });
             if (info != null) {
-                app(g, "call", W - 25, y - top + 4, 16, () -> PhoneClient.send("call", name, ""));
+                app(g, "call", 86, y - top + 4, 16, () -> PhoneClient.send("call", name, ""));
+                app(g, "video", 104, y - top + 4, 16, () -> PhoneClient.send("call", name, "video"));
             } else {
-                small(g, left + W - 26, y + 4, 18, "x", SLATE, () -> {
+                small(g, left + 104, y + 4, 16, "x", SLATE, () -> {
                     // forget the contact and its chat, so the row really goes away
                     Contacts.NAMES.removeIf(name::equalsIgnoreCase);
                     PhoneClient.CHATS.keySet().removeIf(name::equalsIgnoreCase);
@@ -301,8 +304,9 @@ public class PhoneScreen extends Screen {
         PhoneClient.UNREAD.remove(chatWith);
         small(g, left + 6, top + 16, 16, "<", SLATE, () -> open(Page.PEOPLE));
         face(g, chatWith, left + 26, top + 18, 12);
-        g.text(font, font.plainSubstrByWidth(chatWith, 56), left + 42, top + 20, WHITE, false);
-        app(g, "call", W - 26, 16, 16, () -> PhoneClient.send("call", chatWith, ""));
+        g.text(font, font.plainSubstrByWidth(chatWith, 42), left + 42, top + 20, WHITE, false);
+        app(g, "call", W - 44, 16, 16, () -> PhoneClient.send("call", chatWith, ""));
+        app(g, "video", W - 26, 16, 16, () -> PhoneClient.send("call", chatWith, "video"));
 
         List<PhoneClient.Message> messages = PhoneClient.chat(chatWith);
         int y = top + H - 36;
@@ -321,35 +325,122 @@ public class PhoneScreen extends Screen {
         }
     }
 
+    private boolean showCamera = true;
+    private boolean flipped;
+
+    /** Fills the whole screen of the phone, following its rounded corners. */
+    private void screenFill(GuiGraphicsExtractor g, int from, int to, int colourTop, int colourBottom) {
+        for (int row = from; row < to; row++) {
+            int edge = Math.min(row - 5, H - 6 - row);
+            int inset = 5;
+            if (edge < 15) inset += 15 - (int) Math.sqrt(225 - (15 - edge) * (15 - edge));
+            float t = (float) (row - from) / Math.max(1, to - from - 1);
+            int colour = 0;
+            for (int shift = 0; shift < 32; shift += 8) {
+                int a = colourTop >>> shift & 255;
+                int b = colourBottom >>> shift & 255;
+                colour |= (int) (a + (b - a) * t) << shift;
+            }
+            g.fill(left + inset, top + row, left + W - inset, top + row + 1, colour);
+        }
+    }
+
+    /** A live 3D view of a player who is close enough to see, otherwise just their head. */
+    private void person(GuiGraphicsExtractor g, String name, int x1, int y1, int x2, int y2, int size) {
+        for (var other : minecraft.level.players()) {
+            if (other.getScoreboardName().equalsIgnoreCase(name)) {
+                InventoryScreen.extractEntityInInventoryFollowsMouse(g, left + x1, top + y1, left + x2, top + y2,
+                        size, 0.0625f, left + (x1 + x2) / 2f, top + (y1 + y2) / 2f, other);
+                return;
+            }
+        }
+        int head = Math.min(x2 - x1, y2 - y1) * 2 / 3;
+        face(g, name, left + (x1 + x2 - head) / 2, top + (y1 + y2 - head) / 2, head);
+    }
+
+    private void control(GuiGraphicsExtractor g, String texture, String label, int x, int y, int size, Runnable action) {
+        app(g, texture, x, y, size, action);
+        g.pose().pushMatrix();
+        g.pose().translate(left + x + size / 2f, top + y + size + 3);
+        g.pose().scale(0.5f, 0.5f);
+        g.centeredText(font, label, 0, 0, WHITE);
+        g.pose().popMatrix();
+    }
+
+    private void title(GuiGraphicsExtractor g, String text, int centre, int y, int room) {
+        float scale = Math.min(1.4f, (float) room / Math.max(1, font.width(text)));
+        g.pose().pushMatrix();
+        g.pose().translate(left + centre, top + y);
+        g.pose().scale(scale, scale);
+        g.centeredText(font, text, 0, 0, WHITE);
+        g.pose().popMatrix();
+    }
+
     private void drawCall(GuiGraphicsExtractor g) {
         String name = PhoneClient.callWith;
         int middle = left + W / 2;
-        face(g, name, middle - 24, top + 40, 48);
-        g.centeredText(font, name, middle, top + 98, WHITE);
+        boolean video = PhoneClient.video;
+        CallState state = PhoneClient.callState;
+        boolean live = video && state == CallState.ACTIVE;
 
-        String status;
-        if (PhoneClient.callState == CallState.DIALING) {
-            status = "Calling...";
-        } else if (PhoneClient.callState == CallState.RINGING) {
-            status = "Incoming call";
+        // everything under the status bar
+        if (live) {
+            screenFill(g, 20, 150, 0xFF6FA8F0, 0xFFC4DCF8);
+            screenFill(g, 150, H - 5, 0xFF5E8C3A, 0xFF24391A);
         } else {
-            long seconds = (System.currentTimeMillis() - PhoneClient.callStart) / 1000;
-            status = String.format("%d:%02d", seconds / 60, seconds % 60);
+            screenFill(g, 20, H - 5, 0xF01C2430, 0xF00E121A);
         }
-        g.centeredText(font, status, middle, top + 112, GREY);
 
-        if (PhoneClient.callState == CallState.RINGING) {
-            small(g, left + 14, top + 170, 46, "Answer", GREEN, () -> PhoneClient.send("answer", "", ""));
-            small(g, left + W - 60, top + 170, 46, "Decline", RED, () -> PhoneClient.send("hangup", "", ""));
+        String me = minecraft.player.getScoreboardName();
+        if (live) {
+            person(g, flipped ? me : name, 10, 40, W - 10, 150, 50);
+            if (showCamera) {
+                g.fill(left + 85, top + 23, left + 121, top + 73, WHITE);
+                g.fill(left + 86, top + 24, left + 120, top + 72, 0xFF7FB0EE);
+                person(g, flipped ? name : me, 86, 24, 120, 72, 21);
+            }
+            title(g, name, 46, 26, 70);
         } else {
-            small(g, middle - 28, top + 170, 56, "Hang up", RED, () -> PhoneClient.send("hangup", "", ""));
+            title(g, name, W / 2, 34, W - 24);
+            String status = state == CallState.DIALING ? "Calling..." : video ? "Video call" : "Voice call";
+            g.centeredText(font, status, middle, top + 52, GREY);
+            face(g, name, middle - 24, top + 70, 48);
         }
+
+        if (state == CallState.RINGING) {
+            control(g, "end", "Decline", 18, 176, 30, () -> PhoneClient.send("hangup", "", ""));
+            control(g, video ? "accept" : "accept_voice", "Accept", W - 48, 176, 30, () -> PhoneClient.send("answer", "", ""));
+            return;
+        }
+        if (state == CallState.ACTIVE) {
+            boolean muted = VoiceControls.muted();
+            boolean deaf = VoiceControls.deafened();
+            control(g, muted ? "mic_off" : "mic", "mute", 9, 154, 20, VoiceControls::toggleMute);
+            control(g, deaf ? "speaker_off" : "speaker", "speaker", video ? 32 : 55, 154, 20, VoiceControls::toggleSpeaker);
+            if (video) {
+                control(g, showCamera ? "cam" : "cam_off", "camera", 55, 154, 20, () -> showCamera = !showCamera);
+                control(g, "flip", "flip", 78, 154, 20, () -> flipped = !flipped);
+            }
+            control(g, "chat", "message", 101, 154, 20, () -> {
+                chatWith = name;
+                open(Page.CHAT);
+            });
+        }
+        control(g, "end", "end", W / 2 - 14, 186, 28, () -> PhoneClient.send("hangup", "", ""));
+    }
+
+    /** True when the call screen is what should be showing: you can still text during a call. */
+    private boolean callShowing() {
+        return PhoneClient.callState != CallState.NONE
+                && !(PhoneClient.callState == CallState.ACTIVE && page == Page.CHAT);
     }
 
     private void drawSettings(GuiGraphicsExtractor g) {
         g.text(font, "Settings", left + 8, top + 20, WHITE, false);
         small(g, left + 10, top + 40, W - 20, PhoneClient.sounds ? "Sounds: On" : "Sounds: Off",
                 PhoneClient.sounds ? GREEN : SLATE, () -> PhoneClient.sounds = !PhoneClient.sounds);
+        small(g, left + 10, top + 200, W - 20, PhoneClient.popOnCall ? "Open on calls: On" : "Open on calls: Off",
+                PhoneClient.popOnCall ? GREEN : SLATE, () -> PhoneClient.popOnCall = !PhoneClient.popOnCall);
 
         g.text(font, "Wallpaper", left + 10, top + 64, WHITE, false);
         for (int i = 0; i < Wallpaper.FILES.length; i++) {
