@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "phonemod",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "name": "Phone Mod",
   "description": "Message and voice call your friends.",
   "environment": "*",

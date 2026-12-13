@@ -107,7 +107,7 @@ public class PhoneScreen extends Screen {
         top = rest + (int) (left1 * left1 * (height - rest));
         g.fill(left - 2, top + 48, left, top + 62, 0xFF6E707C);
         g.fill(left - 2, top + 70, left, top + 94, 0xFF6E707C);
-        g.fill(left + W, top + 66, left + W + 2, top + 100, 0xFF6E707C);
+        g.fill(left + W + 2, top + 66, left + W + 5, top + 100, 0xFF6E707C);
         drawBody(g);
     }
 
@@ -116,15 +116,12 @@ public class PhoneScreen extends Screen {
     }
 
     private void drawBody(GuiGraphics g) {
-        // the sides of the phone, stacked behind it so it has some thickness
-        for (int depth = 7; depth > 0; depth--) {
-            int shade = 0xFF000000 | (34 + (7 - depth) * 9) * 0x010101;
-            int x = left + depth;
-            int y = top + depth / 2;
-            g.fill(x + 16, y, x + W - 16, y + H, shade);
-            g.fill(x, y + 16, x + W, y + H - 16, shade);
-            g.fill(x + 6, y + 4, x + W - 6, y + H - 4, shade);
-        }
+        // a smooth edge behind the phone gives it some thickness
+        g.pose().pushMatrix();
+        g.pose().translate(left + 3, top + 1);
+        g.pose().scale(1 / 3f, 1 / 3f);
+        g.blit(RenderPipelines.GUI_TEXTURED, art("side"), 0, 0, 0, 0, 390, 690, 390, 690);
+        g.pose().popMatrix();
         g.pose().pushMatrix();
         g.pose().translate(left, top);
         g.pose().scale(1 / 3f, 1 / 3f);
