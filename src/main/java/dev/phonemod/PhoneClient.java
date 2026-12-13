@@ -10,6 +10,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.ChatType;
 import net.minecraft.network.chat.Component;
@@ -37,6 +38,8 @@ public class PhoneClient implements ClientModInitializer {
     public static String notice = "";
     public static long noticeUntil;
     public static boolean sounds = true;
+    /** Ticks until the camera app takes its picture, so the phone is off screen first. */
+    public static int photoIn;
     private static int ringTimer;
     private static KeyMapping openKey;
 
@@ -60,6 +63,10 @@ public class PhoneClient implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             Direct.tick();
+            if (photoIn > 0 && --photoIn == 0) {
+                Screenshot.grab(client.gameDirectory, client.getMainRenderTarget(),
+                        result -> client.execute(() -> popup("Photo saved")));
+            }
             while (openKey.consumeClick()) {
                 if (client.screen == null) client.setScreen(new PhoneScreen());
             }
