@@ -64,7 +64,7 @@ public class PhoneClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             Direct.tick();
             if (photoIn > 0 && --photoIn == 0) {
-                Screenshot.grab(client.gameDirectory, client.getMainRenderTarget(),
+                Screenshot.grab(client.gameDirectory, client.gameRenderer.mainRenderTarget(),
                         result -> client.execute(() -> popup("Photo saved")));
             }
             while (openKey.consumeClick()) {
