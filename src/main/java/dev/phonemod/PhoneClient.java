@@ -44,6 +44,7 @@ public class PhoneClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         Contacts.load();
+        Wallpaper.load();
         openKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.phonemod.phone", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UP, KeyMapping.Category.MISC));
 

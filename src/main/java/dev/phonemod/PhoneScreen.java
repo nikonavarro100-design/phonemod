@@ -12,6 +12,7 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.world.item.component.ResolvableProfile;
 import org.lwjgl.glfw.GLFW;
 
 import java.time.LocalTime;
@@ -86,7 +87,7 @@ public class PhoneScreen extends Screen {
         g.pose().pushMatrix();
         g.pose().translate(left, top);
         g.pose().scale(2, 2);
-        g.blit(RenderPipelines.GUI_TEXTURED, art("phone"), 0, 0, 0, 0, 65, 115, 65, 115);
+        g.blit(RenderPipelines.GUI_TEXTURED, art(Wallpaper.FILES[Wallpaper.chosen]), 0, 0, 0, 0, 65, 115, 65, 115);
         g.pose().popMatrix();
     }
 
@@ -141,7 +142,7 @@ public class PhoneScreen extends Screen {
         app(g, "person", 36, 136, 26, () -> open(Page.PEOPLE));
         app(g, "gear", 68, 136, 26, () -> open(Page.SETTINGS));
 
-        round(g, left + 14, top + 178, W - 28, 26, 0xFF3A2A68);
+        round(g, left + 14, top + 178, W - 28, 26, 0x90000000);
         app(g, "msg", 30, 182, 18, () -> open(Page.PEOPLE));
         app(g, "call", 56, 182, 18, () -> open(Page.PEOPLE));
         app(g, "person", 82, 182, 18, () -> open(Page.PEOPLE));
@@ -166,8 +167,7 @@ public class PhoneScreen extends Screen {
             line = chat.get(chat.size() - 1).text();
         }
         if (System.currentTimeMillis() < PhoneClient.noticeUntil) line = PhoneClient.notice;
-        PlayerInfo info = minecraft.getConnection().getPlayerInfo(who);
-        if (info != null) PlayerFaceRenderer.draw(g, info.getSkin(), left + 19, top + 66, 18);
+        face(g, who, left + 19, top + 66, 18);
         g.drawString(font, font.plainSubstrByWidth(title, 68), left + 42, top + 65, WHITE, false);
         g.drawString(font, font.plainSubstrByWidth(line, 68), left + 42, top + 77, GREY, false);
     }
@@ -223,16 +223,16 @@ public class PhoneScreen extends Screen {
             String name = people.get(i);
             PlayerInfo info = minecraft.getConnection().getPlayerInfo(name);
             round(g, left + 6, y, W - 12, 24, 0xE0141022);
-            if (info != null) PlayerFaceRenderer.draw(g, info.getSkin(), left + 10, y + 4, 16);
+            face(g, name, left + 10, y + 4, 16);
             int unread = PhoneClient.UNREAD.getOrDefault(name, 0);
             int colour = unread > 0 ? 0xFFFFD25A : info != null ? WHITE : GREY;
             g.drawString(font, font.plainSubstrByWidth(name, 52), left + 30, y + 8, colour, false);
-            small(g, left + W - 46, y + 4, 18, "@", GREEN, () -> {
+            small(g, left + W - 46, y + 4, 18, "C", GREEN, () -> {
                 chatWith = name;
                 open(Page.CHAT);
             });
             if (info != null) {
-                small(g, left + W - 26, y + 4, 18, "C", BLUE, () -> PhoneClient.send("call", name, ""));
+                app(g, "call", W - 25, y - top + 4, 16, () -> PhoneClient.send("call", name, ""));
             } else if (Contacts.NAMES.contains(name)) {
                 small(g, left + W - 26, y + 4, 18, "x", SLATE, () -> {
                     Contacts.NAMES.remove(name);
@@ -246,8 +246,9 @@ public class PhoneScreen extends Screen {
     private void drawChat(GuiGraphics g) {
         PhoneClient.UNREAD.remove(chatWith);
         small(g, left + 6, top + 16, 16, "<", SLATE, () -> open(Page.PEOPLE));
-        g.drawString(font, font.plainSubstrByWidth(chatWith, 70), left + 26, top + 20, WHITE, false);
-        small(g, left + W - 28, top + 16, 20, "C", BLUE, () -> PhoneClient.send("call", chatWith, ""));
+        face(g, chatWith, left + 26, top + 18, 12);
+        g.drawString(font, font.plainSubstrByWidth(chatWith, 56), left + 42, top + 20, WHITE, false);
+        app(g, "call", W - 26, 16, 16, () -> PhoneClient.send("call", chatWith, ""));
 
         List<PhoneClient.Message> messages = PhoneClient.chat(chatWith);
         int y = top + H - 36;
@@ -269,8 +270,7 @@ public class PhoneScreen extends Screen {
     private void drawCall(GuiGraphics g) {
         String name = PhoneClient.callWith;
         int middle = left + W / 2;
-        PlayerInfo info = minecraft.getConnection().getPlayerInfo(name);
-        if (info != null) PlayerFaceRenderer.draw(g, info.getSkin(), middle - 24, top + 40, 48);
+        face(g, name, middle - 24, top + 40, 48);
         g.drawCenteredString(font, name, middle, top + 98, WHITE);
 
         String status;
@@ -296,6 +296,27 @@ public class PhoneScreen extends Screen {
         g.drawString(font, "Settings", left + 8, top + 20, WHITE, false);
         small(g, left + 10, top + 40, W - 20, PhoneClient.sounds ? "Sounds: On" : "Sounds: Off",
                 PhoneClient.sounds ? GREEN : SLATE, () -> PhoneClient.sounds = !PhoneClient.sounds);
+
+        g.drawString(font, "Wallpaper", left + 10, top + 64, WHITE, false);
+        for (int i = 0; i < Wallpaper.FILES.length; i++) {
+            int index = i;
+            int x = left + (i < 3 ? 10 + i * 39 : 29 + (i - 3) * 39);
+            int y = top + (i < 3 ? 76 : 140);
+            if (i == Wallpaper.chosen) g.fill(x - 2, y - 2, x + 34, y + 59, WHITE);
+            g.pose().pushMatrix();
+            g.pose().translate(x, y);
+            g.pose().scale(0.5f, 0.5f);
+            g.blit(RenderPipelines.GUI_TEXTURED, art(Wallpaper.FILES[i]), 0, 0, 0, 0, 65, 115, 65, 115);
+            g.pose().popMatrix();
+            button(x, y, 32, 57, () -> Wallpaper.choose(index));
+        }
+    }
+
+    /** A player's head. Offline players are looked up by name. */
+    private void face(GuiGraphics g, String name, int x, int y, int size) {
+        PlayerInfo info = minecraft.getConnection().getPlayerInfo(name);
+        PlayerFaceRenderer.draw(g, info != null ? info.getSkin()
+                : minecraft.playerSkinRenderCache().getOrDefault(ResolvableProfile.createUnresolved(name)).playerSkin(), x, y, size);
     }
 
     private void small(GuiGraphics g, int x, int y, int w, String label, int colour, Runnable action) {
