@@ -65,7 +65,7 @@ public final class Calls {
                     CALLS.put(fresh.caller, fresh);
                     CALLS.put(fresh.callee, fresh);
                     send(player, "dialing", to.getScoreboardName(), "");
-                    send(to, "ring", player.getScoreboardName(), "");
+                    send(to, "ring", player.getScoreboardName(), packet.text().equals("video") ? "video" : "");
                 }
             }
             case "answer" -> {

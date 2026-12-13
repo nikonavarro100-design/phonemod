@@ -35,6 +35,10 @@ public class PhoneClient implements ClientModInitializer {
     public static CallState callState = CallState.NONE;
     public static String callWith = "";
     public static long callStart;
+    /** Whether the current call is a video call. */
+    public static boolean video;
+    /** Whether the phone opens by itself when someone calls. */
+    public static boolean popOnCall = true;
     public static String notice = "";
     public static long noticeUntil;
     public static boolean sounds = true;
@@ -91,6 +95,7 @@ public class PhoneClient implements ClientModInitializer {
 
     /** Uses the phone mod on the server if it is there, otherwise goes through /msg. */
     public static void send(String action, String target, String text) {
+        if (action.equals("call") && callState == CallState.NONE) video = text.equals("video");
         if (ClientPlayNetworking.canSend(Net.ToServer.TYPE)) {
             ClientPlayNetworking.send(new Net.ToServer(action, target, text));
         } else {
@@ -111,6 +116,9 @@ public class PhoneClient implements ClientModInitializer {
             case "dialing" -> setCall(CallState.DIALING, other);
             case "ring" -> {
                 setCall(CallState.RINGING, other);
+                video = packet.text().equals("video");
+                Minecraft mc = Minecraft.getInstance();
+                if (popOnCall && mc.player != null && mc.screen == null) mc.setScreen(new PhoneScreen());
                 ringTimer = 0;
                 popup(other + " is calling! Press " + openKey.getTranslatedKeyMessage().getString() + " to answer");
             }
