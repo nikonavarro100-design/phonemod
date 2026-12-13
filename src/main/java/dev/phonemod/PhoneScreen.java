@@ -48,6 +48,11 @@ public class PhoneScreen extends Screen {
     private final List<Button> buttons = new ArrayList<>();
     private Page page = Page.LOCK;
     private final long openedAt = System.currentTimeMillis();
+    /** True while it is drawn in your hand rather than open. */
+    private boolean inHand;
+    private float handX;
+    private float handY;
+    private float handScale;
     private String chatWith = "";
     private EditBox input;
     private int scroll;
@@ -60,6 +65,7 @@ public class PhoneScreen extends Screen {
 
     @Override
     protected void init() {
+        inHand = false;
         left = (width - W) / 2;
         top = (height - H) / 2;
         input = null;
@@ -97,6 +103,10 @@ public class PhoneScreen extends Screen {
         g.fill(left - 2, top + 48, left, top + 62, 0xFF6E707C);
         g.fill(left - 2, top + 70, left, top + 94, 0xFF6E707C);
         g.fill(left + W, top + 66, left + W + 2, top + 100, 0xFF6E707C);
+        drawBody(g);
+    }
+
+    private void drawBody(GuiGraphics g) {
         g.pose().pushMatrix();
         g.pose().translate(left, top);
         g.pose().scale(1 / 3f, 1 / 3f);
@@ -148,7 +158,7 @@ public class PhoneScreen extends Screen {
         // home bar
         g.fill(left + 45, top + H - 7, left + W - 45, top + H - 5, 0xFFC8C4DC);
         if (page != Page.LOCK) button(left + 35, top + H - 12, 60, 12, () -> open(Page.HOME));
-        super.render(g, mouseX, mouseY, delta);
+        if (!inHand) super.render(g, mouseX, mouseY, delta);
     }
 
     private void drawHome(GuiGraphics g) {
@@ -158,6 +168,7 @@ public class PhoneScreen extends Screen {
         icon(g, "compass", "Compass", 97, 25, () -> open(Page.COMPASS));
         icon(g, "video", "Video", 68, 61, () -> open(Page.PEOPLE));
         icon(g, "camera", "Camera", 9, 61, () -> {
+            Held.out = false;
             onClose();
             PhoneClient.photoIn = 5;
         });
@@ -189,6 +200,23 @@ public class PhoneScreen extends Screen {
         g.pose().popMatrix();
     }
 
+    /** Draws the phone small and out of the way while you keep playing. */
+    void drawInHand(GuiGraphics g, float x, float y, float scale) {
+        inHand = true;
+        handX = x;
+        handY = y;
+        handScale = scale;
+        left = 0;
+        top = 0;
+        g.pose().pushMatrix();
+        g.pose().translate(x, y);
+        g.pose().scale(scale, scale);
+        drawBody(g);
+        render(g, -1, -1, 0);
+        g.pose().popMatrix();
+        inHand = false;
+    }
+
     private void drawLock(GuiGraphics g) {
         String date = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.ENGLISH));
         g.drawCenteredString(font, date, left + W / 2, top + 38, WHITE);
@@ -198,7 +226,7 @@ public class PhoneScreen extends Screen {
             round(g, left + 14, top + 92, W - 28, 20, 0xC0141022);
             g.drawCenteredString(font, unread + (unread == 1 ? " new message" : " new messages"), left + W / 2, top + 98, WHITE);
         }
-        g.drawCenteredString(font, "Click to unlock", left + W / 2, top + H - 26, 0xFFD0D0DC);
+        g.drawCenteredString(font, inHand ? "Up arrow to use" : "Click to unlock", left + W / 2, top + H - 26, 0xFFD0D0DC);
         button(left, top, W, H, () -> open(Page.HOME));
     }
 
@@ -349,8 +377,18 @@ public class PhoneScreen extends Screen {
     private void person(GuiGraphics g, String name, int x1, int y1, int x2, int y2, int size) {
         for (var other : minecraft.level.players()) {
             if (other.getScoreboardName().equalsIgnoreCase(name)) {
-                InventoryScreen.renderEntityInInventoryFollowsMouse(g, left + x1, top + y1, left + x2, top + y2,
-                        size, 0.0625f, left + (x1 + x2) / 2f, top + (y1 + y2) / 2f, other);
+                float scale = inHand ? handScale : 1;
+                float originX = inHand ? handX : left;
+                float originY = inHand ? handY : top;
+                int ax = Math.round(originX + x1 * scale);
+                int ay = Math.round(originY + y1 * scale);
+                int bx = Math.round(originX + x2 * scale);
+                int by = Math.round(originY + y2 * scale);
+                g.pose().pushMatrix();
+                g.pose().identity();
+                InventoryScreen.renderEntityInInventoryFollowsMouse(g, ax, ay, bx, by,
+                        Math.round(size * scale), 0.0625f, (ax + bx) / 2f, (ay + by) / 2f, other);
+                g.pose().popMatrix();
                 return;
             }
         }
@@ -505,6 +543,12 @@ public class PhoneScreen extends Screen {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
+        // up lowers it back into your hand, down puts it away
+        if (event.key() == GLFW.GLFW_KEY_UP || event.key() == GLFW.GLFW_KEY_DOWN) {
+            if (event.key() == GLFW.GLFW_KEY_DOWN) Held.out = false;
+            onClose();
+            return true;
+        }
         if (input != null && input.isFocused()
                 && (event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_KP_ENTER)) {
             String typed = input.getValue().strip();
