@@ -1,0 +1,31 @@
+PHONE SERVER (for the adult setting it up)
+
+What it is: a small program that lets the phone mod reach friends who are on
+different Minecraft servers. It passes messages and call audio between them.
+Those are encrypted with the group's secret code, so the server cannot read
+them. The server can see player names, IP addresses and who is talking to whom.
+It only needs to run while you want to call.
+
+1. Install Java 21 from https://adoptium.net (keep "Add to PATH" turned on).
+2. Make a secret code. In the game: phone > Walls > Server > Make a new code.
+   Only give the code and address to friends you know in real life.
+3. Start the server.
+     Windows: double-click start-server-windows.bat and type the code.
+     Mac: open Terminal, go to this folder, and run
+          java PhoneServer.java 25580 YOUR-CODE
+   If the computer asks whether to allow Java through the firewall, allow it.
+4. Let friends reach it. Pick one:
+     a) Tailscale (tailscale.com): a private network, no router changes. The
+        server computer and each friend's computer have to join it. Friends use
+        the server computer's Tailscale address.
+     b) Port forwarding: in your router, forward TCP port 25580 to this
+        computer. Friends use your public IP address. This shows friends your
+        home IP and opens a port to the internet; close it when not needed.
+     c) A small rented server: run the same command there.
+5. In each game: phone > Walls > Server.
+     Address: the address from step 4 (on the server computer itself, use
+              localhost). Add :port only if you changed 25580.
+     Secret code: the same code for everyone.
+     Press Save and connect. It should say "Connected".
+
+Everyone needs version 1.10.0 or newer of the phone mod.

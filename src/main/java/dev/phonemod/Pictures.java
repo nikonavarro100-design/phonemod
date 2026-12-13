@@ -88,13 +88,13 @@ public final class Pictures {
 
     public static void tick(Minecraft client) {
         if (sendingTo == null || client.getConnection() == null || --wait > 0) return;
-        if (client.getConnection().getPlayerInfo(sendingTo) == null) {
+        if (client.getConnection().getPlayerInfo(sendingTo) == null && !Link.online(sendingTo)) {
             PhoneClient.popup(sendingTo + " is offline, photo not sent");
             reset();
             return;
         }
         PhoneClient.send("msg", sendingTo, QUEUE.remove(0));
-        wait = TICKS_BETWEEN;
+        wait = Link.online(sendingTo) ? 4 : TICKS_BETWEEN;
         count++;
         if (QUEUE.isEmpty()) {
             PhoneClient.chat(sendingTo).add(new PhoneClient.Message(true, "Photo", texture(sendingPicture)));

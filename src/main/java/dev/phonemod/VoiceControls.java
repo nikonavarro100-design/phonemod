@@ -5,19 +5,21 @@ public final class VoiceControls {
     private static final String MANAGER = "de.maxhenkel.voicechat.voice.client.ClientManager";
 
     public static boolean muted() {
-        return read("isMuted");
+        return Link.inCall() ? LinkVoice.muted : read("isMuted");
     }
 
     public static boolean deafened() {
-        return read("isDisabled");
+        return Link.inCall() ? LinkVoice.deaf : read("isDisabled");
     }
 
     public static void toggleMute() {
-        write("setMuted", !muted());
+        if (Link.inCall()) LinkVoice.muted = !LinkVoice.muted;
+        else write("setMuted", !muted());
     }
 
     public static void toggleSpeaker() {
-        write("setDisabled", !deafened());
+        if (Link.inCall()) LinkVoice.deaf = !LinkVoice.deaf;
+        else write("setDisabled", !deafened());
     }
 
     private static Object state() throws ReflectiveOperationException {

@@ -46,7 +46,7 @@ public class PhoneScreen extends Screen {
     private static final int SLATE = 0xFF686478;
     private static final int RED = 0xFFD23C46;
 
-    private enum Page {HOME, PEOPLE, CHAT, SETTINGS, CLOCK, COMPASS, LOCK, PICKER, VIEW, GAME}
+    private enum Page {HOME, PEOPLE, CHAT, SETTINGS, CLOCK, COMPASS, LOCK, PICKER, VIEW, GAME, LINK}
 
     private record Button(int x, int y, int w, int h, Runnable action) {
     }
@@ -61,6 +61,10 @@ public class PhoneScreen extends Screen {
     private float handScale;
     private String chatWith = "";
     private EditBox input;
+    private EditBox codeInput;
+    /** What is typed on the server page, kept while the boxes are rebuilt. */
+    private String addressDraft = "";
+    private String codeDraft = "";
     private Identifier viewing;
     private int scroll;
     private int left;
@@ -76,7 +80,19 @@ public class PhoneScreen extends Screen {
         left = (width - W) / 2;
         top = (height - H) / 2;
         input = null;
-        if (wantsInput()) {
+        codeInput = null;
+        if (page == Page.LINK && wantsInput()) {
+            input = new EditBox(font, left + 10, top + 60, W - 20, 16, Component.literal("Server address"));
+            input.setMaxLength(100);
+            input.setValue(addressDraft);
+            input.setResponder(value -> addressDraft = value);
+            addRenderableWidget(input);
+            codeInput = new EditBox(font, left + 10, top + 100, W - 20, 16, Component.literal("Secret code"));
+            codeInput.setMaxLength(40);
+            codeInput.setValue(codeDraft);
+            codeInput.setResponder(value -> codeDraft = value);
+            addRenderableWidget(codeInput);
+        } else if (wantsInput()) {
             input = new EditBox(font, left + 10, top + H - 30, page == Page.CHAT ? W - 40 : W - 20, 16, Component.literal("Type here"));
             input.setMaxLength(page == Page.CHAT ? 200 : 17);
             input.setHint(Component.literal(page == Page.CHAT ? "Message" : "Add a name"));
@@ -85,7 +101,8 @@ public class PhoneScreen extends Screen {
     }
 
     private boolean wantsInput() {
-        return page == Page.CHAT && !callShowing() || page == Page.PEOPLE && PhoneClient.callState == CallState.NONE;
+        return page == Page.CHAT && !callShowing()
+                || (page == Page.PEOPLE || page == Page.LINK) && PhoneClient.callState == CallState.NONE;
     }
 
     @Override
@@ -112,7 +129,7 @@ public class PhoneScreen extends Screen {
     }
 
     boolean typing() {
-        return input != null && getFocused() == input;
+        return input != null && getFocused() == input || codeInput != null && getFocused() == codeInput;
     }
 
     private void drawBody(GuiGraphics g) {
@@ -167,6 +184,7 @@ public class PhoneScreen extends Screen {
                 case VIEW -> drawView(g);
                 case GAME -> drawGame(g);
                 case SETTINGS -> drawSettings(g);
+                case LINK -> drawLink(g);
             }
         }
 
@@ -308,6 +326,7 @@ public class PhoneScreen extends Screen {
         for (PlayerInfo info : minecraft.getConnection().getOnlinePlayers()) {
             names.add(info.getProfile().name());
         }
+        names.addAll(Link.ONLINE);
         names.remove(me);
         List<String> people = new ArrayList<>(names);
         if (people.isEmpty()) {
@@ -321,7 +340,8 @@ public class PhoneScreen extends Screen {
             round(g, left + 6, y, W - 12, 24, 0xE0141022);
             face(g, name, left + 10, y + 4, 16);
             int unread = PhoneClient.UNREAD.getOrDefault(name, 0);
-            int colour = unread > 0 ? 0xFFFFD25A : info != null ? WHITE : GREY;
+            boolean reachable = info != null || Link.online(name);
+            int colour = unread > 0 ? 0xFFFFD25A : reachable ? WHITE : GREY;
             // shrink long names so the whole thing fits
             float fit = Math.min(1f, 36f / font.width(name));
             g.pose().pushMatrix();
@@ -333,7 +353,7 @@ public class PhoneScreen extends Screen {
                 chatWith = name;
                 open(Page.CHAT);
             });
-            if (info != null) {
+            if (reachable) {
                 app(g, "call", 86, y - top + 4, 16, () -> PhoneClient.send("call", name, ""));
                 app(g, "video", 104, y - top + 4, 16, () -> PhoneClient.send("call", name, "video"));
             } else {
@@ -656,6 +676,11 @@ public class PhoneScreen extends Screen {
     }
 
     private void drawSettings(GuiGraphics g) {
+        small(g, left + 70, top + 19, 52, "Server", BLUE, () -> {
+            addressDraft = Link.address;
+            codeDraft = Link.code;
+            open(Page.LINK);
+        });
         g.drawString(font, "Settings", left + 8, top + 20, WHITE, false);
         small(g, left + 10, top + 40, W - 20, PhoneClient.sounds ? "Sounds: On" : "Sounds: Off",
                 PhoneClient.sounds ? GREEN : SLATE, () -> PhoneClient.sounds = !PhoneClient.sounds);
@@ -675,6 +700,23 @@ public class PhoneScreen extends Screen {
             g.pose().popMatrix();
             button(x, y, 32, 57, () -> Wallpaper.choose(index));
         }
+    }
+
+    /** Where you type in your phone server, so you can reach friends on other servers. */
+    private void drawLink(GuiGraphics g) {
+        screenFill(g, 20, H - 10, 0xF01A1636, 0xF00C0A1C);
+        small(g, left + 6, top + 21, 16, "<", SLATE, () -> open(Page.SETTINGS));
+        g.drawString(font, "Phone server", left + 28, top + 25, WHITE, false);
+        g.drawString(font, "Address", left + 10, top + 49, GREY, false);
+        g.drawString(font, "Secret code", left + 10, top + 89, GREY, false);
+        small(g, left + 10, top + 122, W - 20, "Make a new code", SLATE, () -> {
+            codeDraft = Link.newCode();
+            if (codeInput != null) codeInput.setValue(codeDraft);
+        });
+        small(g, left + 10, top + 142, W - 20, "Save and connect", GREEN, () -> Link.save(addressDraft, codeDraft));
+        g.drawCenteredString(font, font.plainSubstrByWidth(Link.status(), W - 16), left + W / 2, top + 168, WHITE);
+        g.drawCenteredString(font, "Friends need the", left + W / 2, top + 188, GREY);
+        g.drawCenteredString(font, "same code", left + W / 2, top + 199, GREY);
     }
 
     /** A player's head. Offline players are looked up by name. */

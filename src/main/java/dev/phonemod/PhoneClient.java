@@ -57,6 +57,7 @@ public class PhoneClient implements ClientModInitializer {
     public void onInitializeClient() {
         Contacts.load();
         Wallpaper.load();
+        Link.load();
         openKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.phonemod.phone", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UP, KeyMapping.Category.MISC));
 
@@ -64,7 +65,14 @@ public class PhoneClient implements ClientModInitializer {
                 "key.phonemod.away", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_DOWN, KeyMapping.Category.MISC));
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("phonemod", "phone"), (graphics, delta) -> Held.draw(graphics));
 
-        ClientPlayNetworking.registerGlobalReceiver(Net.ToClient.TYPE, (packet, context) -> receive(packet));
+        ClientPlayNetworking.registerGlobalReceiver(Net.ToClient.TYPE, (packet, context) -> {
+            // already on a call through the phone server, so this server's calls have to wait
+            if (Link.inCall() && List.of("ring", "connected", "ended", "dialing").contains(packet.event())) {
+                if (packet.event().equals("ring")) ClientPlayNetworking.send(new Net.ToServer("hangup", "", ""));
+                return;
+            }
+            receive(packet);
+        });
 
         // whispers from other phones are kept out of the chat box
         ClientReceiveMessageEvents.ALLOW_CHAT.register((message, signed, sender, params, time) -> {
@@ -77,6 +85,7 @@ public class PhoneClient implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             Direct.tick();
+            Link.tick();
             Pictures.tick(client);
             walkWithPhoneOpen(client);
             if (photoIn > 0 && --photoIn == 0) {
@@ -105,6 +114,7 @@ public class PhoneClient implements ClientModInitializer {
         });
 
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            Link.stop();
             CHATS.clear();
             UNREAD.clear();
             callState = CallState.NONE;
@@ -135,7 +145,15 @@ public class PhoneClient implements ClientModInitializer {
 
     public static void send(String action, String target, String text) {
         if (action.equals("call") && callState == CallState.NONE) video = text.equals("video");
-        if (ClientPlayNetworking.canSend(Net.ToServer.TYPE)) {
+        // the phone server comes first: it works across servers and needs no voice chat group
+        boolean viaLink = switch (action) {
+            case "msg" -> Link.online(target);
+            case "call" -> callState == CallState.NONE && Link.online(target);
+            default -> Link.inCall();
+        };
+        if (viaLink) {
+            Link.send(action, target, text);
+        } else if (ClientPlayNetworking.canSend(Net.ToServer.TYPE)) {
             ClientPlayNetworking.send(new Net.ToServer(action, target, text));
         } else {
             Direct.send(action, target, text);
