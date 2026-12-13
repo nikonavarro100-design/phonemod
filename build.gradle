@@ -2,7 +2,7 @@ plugins {
     id 'net.fabricmc.fabric-loom' version '1.17-SNAPSHOT'
 }
 
-version = '1.8.1+26.2-tiktok'
+version = '1.9.0+26.2-tiktok'
 group = 'dev.phonemod'
 
 repositories {

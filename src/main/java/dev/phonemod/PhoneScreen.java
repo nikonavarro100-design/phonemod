@@ -141,12 +141,12 @@ public class PhoneScreen extends Screen {
         g.pose().pushMatrix();
         g.pose().translate(left + 3, top + 1);
         g.pose().scale(1 / 3f, 1 / 3f);
-        g.blit(RenderPipelines.GUI_TEXTURED, art("side"), 0, 0, 0, 0, 390, 690, 390, 690);
+        g.blit(RenderPipelines.GUI_TEXTURED, art(seeThrough() ? "side_ring" : "side"), 0, 0, 0, 0, 390, 690, 390, 690);
         g.pose().popMatrix();
         g.pose().pushMatrix();
         g.pose().translate(left, top);
         g.pose().scale(1 / 3f, 1 / 3f);
-        g.blit(RenderPipelines.GUI_TEXTURED, art(Wallpaper.FILES[Wallpaper.chosen]), 0, 0, 0, 0, 390, 690, 390, 690);
+        g.blit(RenderPipelines.GUI_TEXTURED, art(seeThrough() ? "frame" : Wallpaper.FILES[Wallpaper.chosen]), 0, 0, 0, 0, 390, 690, 390, 690);
         g.pose().popMatrix();
     }
 
@@ -554,6 +554,11 @@ public class PhoneScreen extends Screen {
         }
     }
 
+    /** During a video call the screen is left empty, so the game shows through it. */
+    private boolean seeThrough() {
+        return PhoneClient.video && PhoneClient.callState == CallState.ACTIVE && callShowing();
+    }
+
     private boolean showCamera = true;
     private boolean flipped;
 
@@ -623,19 +628,18 @@ public class PhoneScreen extends Screen {
         boolean live = video && state == CallState.ACTIVE;
 
         // everything under the status bar
-        if (live) {
-            screenFill(g, 20, 150, 0xFF6FA8F0, 0xFFC4DCF8);
-            screenFill(g, 150, H - 5, 0xFF5E8C3A, 0xFF24391A);
-        } else {
+        if (!live) {
             screenFill(g, 20, H - 5, 0xF01C2430, 0xF00E121A);
         }
-
         String me = minecraft.player.getScoreboardName();
         if (live) {
-            person(g, flipped ? me : name, 10, 40, W - 10, 150, 50);
+            String middlePerson = flipped ? me : name;
+            if (minecraft.level.players().stream().anyMatch(p -> p.getScoreboardName().equalsIgnoreCase(middlePerson))) {
+                person(g, middlePerson, 10, 40, W - 10, 150, 50);
+            }
             if (showCamera) {
                 g.fill(left + 85, top + 23, left + 121, top + 73, WHITE);
-                g.fill(left + 86, top + 24, left + 120, top + 72, 0xFF7FB0EE);
+                g.fill(left + 86, top + 24, left + 120, top + 72, 0xC0101418);
                 person(g, flipped ? name : me, 86, 24, 120, 72, 21);
             }
             title(g, name, 46, 26, 70);
