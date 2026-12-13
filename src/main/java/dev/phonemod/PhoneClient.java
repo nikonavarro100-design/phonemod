@@ -5,6 +5,7 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
@@ -14,6 +15,7 @@ import net.minecraft.client.Screenshot;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.ChatType;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionResult;
@@ -46,6 +48,7 @@ public class PhoneClient implements ClientModInitializer {
     public static int photoIn;
     private static int ringTimer;
     private static KeyMapping openKey;
+    private static KeyMapping awayKey;
 
     @Override
     public void onInitializeClient() {
@@ -53,6 +56,10 @@ public class PhoneClient implements ClientModInitializer {
         Wallpaper.load();
         openKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.phonemod.phone", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UP, KeyMapping.Category.MISC));
+
+        awayKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+                "key.phonemod.away", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_DOWN, KeyMapping.Category.MISC));
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("phonemod", "phone"), (graphics, delta) -> Held.draw(graphics));
 
         ClientPlayNetworking.registerGlobalReceiver(Net.ToClient.TYPE, (packet, context) -> receive(packet));
 
@@ -71,15 +78,22 @@ public class PhoneClient implements ClientModInitializer {
                 Screenshot.grab(client.gameDirectory, client.gameRenderer.mainRenderTarget(),
                         result -> client.execute(() -> popup("Photo saved")));
             }
+            // first press puts the phone in your hand, the second lets you click on it
             while (openKey.consumeClick()) {
-                if (client.gui.screen() == null) client.gui.setScreen(new PhoneScreen());
+                if (client.gui.screen() != null) continue;
+                if (Held.out) {
+                    client.gui.setScreen(Held.phone());
+                } else {
+                    Held.takeOut();
+                }
             }
+            while (awayKey.consumeClick()) Held.out = false;
             if (callState == CallState.RINGING && ringTimer++ % 20 == 0) play(SoundEvents.NOTE_BLOCK_BELL.value());
         });
 
         UseItemCallback.EVENT.register((player, level, hand) -> {
             if (level.isClientSide() && player.getItemInHand(hand).is(PhoneMod.PHONE)) {
-                Minecraft.getInstance().gui.setScreen(new PhoneScreen());
+                Held.takeOut();
                 return InteractionResult.SUCCESS;
             }
             return InteractionResult.PASS;
@@ -90,6 +104,7 @@ public class PhoneClient implements ClientModInitializer {
             UNREAD.clear();
             callState = CallState.NONE;
             Direct.reset();
+            Held.reset();
         });
     }
 
@@ -117,8 +132,7 @@ public class PhoneClient implements ClientModInitializer {
             case "ring" -> {
                 setCall(CallState.RINGING, other);
                 video = packet.text().equals("video");
-                Minecraft mc = Minecraft.getInstance();
-                if (popOnCall && mc.player != null && mc.gui.screen() == null) mc.gui.setScreen(new PhoneScreen());
+                if (popOnCall) Held.takeOut();
                 ringTimer = 0;
                 popup(other + " is calling! Press " + openKey.getTranslatedKeyMessage().getString() + " to answer");
             }
