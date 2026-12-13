@@ -37,7 +37,6 @@ public class PhoneClient implements ClientModInitializer {
     public static String notice = "";
     public static long noticeUntil;
     public static boolean sounds = true;
-    private static final String TAG = "[phone] ";
     private static int ringTimer;
     private static KeyMapping openKey;
 
@@ -50,17 +49,17 @@ public class PhoneClient implements ClientModInitializer {
 
         ClientPlayNetworking.registerGlobalReceiver(Net.ToClient.TYPE, (packet, context) -> receive(packet));
 
-        // Phone texts sent with /msg carry a tag, so they can be kept out of the chat box.
+        // whispers from other phones are kept out of the chat box
         ClientReceiveMessageEvents.ALLOW_CHAT.register((message, signed, sender, params, time) -> {
             String text = signed != null ? signed.signedContent() : message.getString();
-            boolean fromPhone = text.startsWith(TAG);
-            if (params.chatType().is(ChatType.MSG_COMMAND_OUTGOING)) return !fromPhone;
+            if (params.chatType().is(ChatType.MSG_COMMAND_OUTGOING)) return !text.startsWith("[phone");
             if (sender == null || !params.chatType().is(ChatType.MSG_COMMAND_INCOMING)) return true;
-            receive(new Net.ToClient("msg", sender.name(), fromPhone ? text.substring(TAG.length()) : text));
-            return !fromPhone;
+            return !Direct.incoming(sender.name(), text);
         });
+        ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> overlay || !Direct.system(message.getString()));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            Direct.tick();
             while (openKey.consumeClick()) {
                 if (client.gui.screen() == null) client.gui.setScreen(new PhoneScreen());
             }
@@ -79,29 +78,20 @@ public class PhoneClient implements ClientModInitializer {
             CHATS.clear();
             UNREAD.clear();
             callState = CallState.NONE;
+            Direct.reset();
         });
     }
 
-    /** Uses the phone mod on the server if it is there, otherwise texts go through /msg. */
+    /** Uses the phone mod on the server if it is there, otherwise goes through /msg. */
     public static void send(String action, String target, String text) {
         if (ClientPlayNetworking.canSend(Net.ToServer.TYPE)) {
             ClientPlayNetworking.send(new Net.ToServer(action, target, text));
-        } else if (action.equals("msg")) {
-            Minecraft client = Minecraft.getInstance();
-            String line = text.strip();
-            if (client.player == null || line.isEmpty()) return;
-            if (client.getConnection().getPlayerInfo(target) == null) {
-                popup(target + " is offline");
-                return;
-            }
-            client.player.connection.sendCommand("msg " + target + " " + TAG + line);
-            chat(target).add(new Message(true, line));
         } else {
-            popup("Calls need the mod on the server");
+            Direct.send(action, target, text);
         }
     }
 
-    private static void receive(Net.ToClient packet) {
+    static void receive(Net.ToClient packet) {
         String other = packet.other();
         switch (packet.event()) {
             case "msg" -> {
@@ -140,7 +130,7 @@ public class PhoneClient implements ClientModInitializer {
         callWith = other;
     }
 
-    private static void popup(String text) {
+    static void popup(String text) {
         notice = text;
         noticeUntil = System.currentTimeMillis() + 4000;
         Minecraft client = Minecraft.getInstance();
