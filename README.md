@@ -1,4 +1,4 @@
 # Phone Mod
 
-Text and voice call friends. Fabric 1.21.11, needs Fabric API and Simple Voice Chat.
+Text and voice call friends. Fabric 26.2, needs Fabric API and Simple Voice Chat.
 Press Up Arrow to open the phone.

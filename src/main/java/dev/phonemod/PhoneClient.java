@@ -3,7 +3,7 @@ package dev.phonemod;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -42,7 +42,7 @@ public class PhoneClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        openKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+        openKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.phonemod.phone", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UP, KeyMapping.Category.MISC));
 
         ClientPlayNetworking.registerGlobalReceiver(Net.ToClient.TYPE, (packet, context) -> receive(packet));
@@ -56,14 +56,14 @@ public class PhoneClient implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (openKey.consumeClick()) {
-                if (client.screen == null) client.setScreen(new PhoneScreen());
+                if (client.gui.screen() == null) client.gui.setScreen(new PhoneScreen());
             }
             if (callState == CallState.RINGING && ringTimer++ % 20 == 0) play(SoundEvents.NOTE_BLOCK_BELL.value());
         });
 
         UseItemCallback.EVENT.register((player, level, hand) -> {
             if (level.isClientSide() && player.getItemInHand(hand).is(PhoneMod.PHONE)) {
-                Minecraft.getInstance().setScreen(new PhoneScreen());
+                Minecraft.getInstance().gui.setScreen(new PhoneScreen());
                 return InteractionResult.SUCCESS;
             }
             return InteractionResult.PASS;
@@ -134,7 +134,7 @@ public class PhoneClient implements ClientModInitializer {
         notice = text;
         noticeUntil = System.currentTimeMillis() + 4000;
         Minecraft client = Minecraft.getInstance();
-        if (client.player != null) client.player.displayClientMessage(Component.literal(text), true);
+        if (client.player != null) client.player.sendOverlayMessage(Component.literal(text));
     }
 
     private static void play(SoundEvent sound) {

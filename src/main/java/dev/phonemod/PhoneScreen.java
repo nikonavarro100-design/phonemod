@@ -1,9 +1,9 @@
 package dev.phonemod;
 
 import dev.phonemod.PhoneClient.CallState;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.components.PlayerFaceRenderer;
+import net.minecraft.client.gui.components.PlayerFaceExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -74,7 +74,7 @@ public class PhoneScreen extends Screen {
 
     /** Draws the phone itself from its picture, at double size. */
     @Override
-    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
+    public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
         g.fill(0, 0, width, height, 0x80000000);
         g.pose().pushMatrix();
         g.pose().translate(left, top);
@@ -88,17 +88,17 @@ public class PhoneScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
         buttons.clear();
         String time = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"));
         if (page != Page.HOME || PhoneClient.callState != CallState.NONE) {
-            g.drawString(font, time, left + 10, top + 7, WHITE, false);
+            g.text(font, time, left + 10, top + 7, WHITE, false);
         } else {
             for (int i = 0; i < 3; i++) {
                 g.fill(left + 12 + i * 4, top + 13 - i * 2, left + 14 + i * 4, top + 15, WHITE);
             }
         }
-        g.renderOutline(left + W - 26, top + 7, 13, 8, WHITE);
+        g.outline(left + W - 26, top + 7, 13, 8, WHITE);
         g.fill(left + W - 24, top + 9, left + W - 17, top + 13, WHITE);
         g.fill(left + W - 13, top + 9, left + W - 11, top + 13, WHITE);
 
@@ -116,16 +116,16 @@ public class PhoneScreen extends Screen {
         boolean homeShowing = page == Page.HOME && PhoneClient.callState == CallState.NONE;
         if (!homeShowing && System.currentTimeMillis() < PhoneClient.noticeUntil) {
             round(g, left + 8, top + 58, W - 16, 24, 0xF0141022);
-            g.drawCenteredString(font, font.plainSubstrByWidth(PhoneClient.notice, W - 22), left + W / 2, top + 66, WHITE);
+            g.centeredText(font, font.plainSubstrByWidth(PhoneClient.notice, W - 22), left + W / 2, top + 66, WHITE);
         }
 
         // home bar
         g.fill(left + 45, top + H - 7, left + W - 45, top + H - 5, 0xFFC8C4DC);
         button(left + 35, top + H - 12, 60, 12, () -> open(Page.HOME));
-        super.render(g, mouseX, mouseY, delta);
+        super.extractRenderState(g, mouseX, mouseY, delta);
     }
 
-    private void drawHome(GuiGraphics g, String time) {
+    private void drawHome(GuiGraphicsExtractor g, String time) {
         bigClock(g, time, left + 29, top + 28);
         drawCard(g);
 
@@ -142,12 +142,12 @@ public class PhoneScreen extends Screen {
         int unread = PhoneClient.UNREAD.values().stream().mapToInt(Integer::intValue).sum();
         if (unread > 0) {
             round(g, left + 55, top + 97, 12, 11, RED);
-            g.drawCenteredString(font, String.valueOf(Math.min(unread, 9)), left + 61, top + 99, WHITE);
+            g.centeredText(font, String.valueOf(Math.min(unread, 9)), left + 61, top + 99, WHITE);
         }
     }
 
     /** The message card under the clock. */
-    private void drawCard(GuiGraphics g) {
+    private void drawCard(GuiGraphicsExtractor g) {
         round(g, left + 14, top + 58, W - 28, 34, 0xF0141022);
         String who = minecraft.player.getScoreboardName();
         String title = who;
@@ -160,12 +160,12 @@ public class PhoneScreen extends Screen {
         }
         if (System.currentTimeMillis() < PhoneClient.noticeUntil) line = PhoneClient.notice;
         PlayerInfo info = minecraft.getConnection().getPlayerInfo(who);
-        if (info != null) PlayerFaceRenderer.draw(g, info.getSkin(), left + 19, top + 66, 18);
-        g.drawString(font, font.plainSubstrByWidth(title, 68), left + 42, top + 65, WHITE, false);
-        g.drawString(font, font.plainSubstrByWidth(line, 68), left + 42, top + 77, GREY, false);
+        if (info != null) PlayerFaceExtractor.extractRenderState(g, info.getSkin(), left + 19, top + 66, 18);
+        g.text(font, font.plainSubstrByWidth(title, 68), left + 42, top + 65, WHITE, false);
+        g.text(font, font.plainSubstrByWidth(line, 68), left + 42, top + 77, GREY, false);
     }
 
-    private void bigClock(GuiGraphics g, String time, int x, int y) {
+    private void bigClock(GuiGraphicsExtractor g, String time, int x, int y) {
         String[] digits = {"111101101101111", "010110010010111", "111001111100111", "111001111001111",
                 "101101111001001", "111100111001111", "111100111101111", "111001001001001",
                 "111101111101111", "111101111001111"};
@@ -186,7 +186,7 @@ public class PhoneScreen extends Screen {
         }
     }
 
-    private void app(GuiGraphics g, String icon, int x, int y, int size, Runnable action) {
+    private void app(GuiGraphicsExtractor g, String icon, int x, int y, int size, Runnable action) {
         g.pose().pushMatrix();
         g.pose().translate(left + x, top + y);
         g.pose().scale(size / 13f, size / 13f);
@@ -195,13 +195,13 @@ public class PhoneScreen extends Screen {
         button(left + x, top + y, size, size, action);
     }
 
-    private void drawPeople(GuiGraphics g) {
-        g.drawString(font, "Friends online", left + 8, top + 20, WHITE, false);
+    private void drawPeople(GuiGraphicsExtractor g) {
+        g.text(font, "Friends online", left + 8, top + 20, WHITE, false);
         String me = minecraft.player.getScoreboardName();
         List<PlayerInfo> people = new ArrayList<>(minecraft.getConnection().getOnlinePlayers());
         people.removeIf(info -> info.getProfile().name().equals(me));
         if (people.isEmpty()) {
-            g.drawCenteredString(font, "Nobody else online", left + W / 2, top + 90, GREY);
+            g.centeredText(font, "Nobody else online", left + W / 2, top + 90, GREY);
         }
         scroll = Math.max(0, Math.min(scroll, people.size() - 7));
         int y = top + 34;
@@ -209,9 +209,9 @@ public class PhoneScreen extends Screen {
             PlayerInfo info = people.get(i);
             String name = info.getProfile().name();
             round(g, left + 6, y, W - 12, 24, 0xE0141022);
-            PlayerFaceRenderer.draw(g, info.getSkin(), left + 10, y + 4, 16);
+            PlayerFaceExtractor.extractRenderState(g, info.getSkin(), left + 10, y + 4, 16);
             int unread = PhoneClient.UNREAD.getOrDefault(name, 0);
-            g.drawString(font, font.plainSubstrByWidth(name, 52), left + 30, y + 8, unread > 0 ? 0xFFFFD25A : WHITE, false);
+            g.text(font, font.plainSubstrByWidth(name, 52), left + 30, y + 8, unread > 0 ? 0xFFFFD25A : WHITE, false);
             small(g, left + W - 46, y + 4, 18, "@", GREEN, () -> {
                 chatWith = name;
                 open(Page.CHAT);
@@ -221,10 +221,10 @@ public class PhoneScreen extends Screen {
         }
     }
 
-    private void drawChat(GuiGraphics g) {
+    private void drawChat(GuiGraphicsExtractor g) {
         PhoneClient.UNREAD.remove(chatWith);
         small(g, left + 6, top + 16, 16, "<", SLATE, () -> open(Page.PEOPLE));
-        g.drawString(font, font.plainSubstrByWidth(chatWith, 70), left + 26, top + 20, WHITE, false);
+        g.text(font, font.plainSubstrByWidth(chatWith, 70), left + 26, top + 20, WHITE, false);
         small(g, left + W - 28, top + 16, 20, "C", BLUE, () -> PhoneClient.send("call", chatWith, ""));
 
         List<PhoneClient.Message> messages = PhoneClient.chat(chatWith);
@@ -239,17 +239,17 @@ public class PhoneScreen extends Screen {
             int x = message.mine() ? left + W - 14 - textWidth : left + 8;
             round(g, x, y, textWidth + 6, bubble, message.mine() ? PURPLE : 0xF02A2442);
             for (int line = 0; line < lines.size(); line++) {
-                g.drawString(font, lines.get(line), x + 3, y + 3 + line * 10, WHITE, false);
+                g.text(font, lines.get(line), x + 3, y + 3 + line * 10, WHITE, false);
             }
         }
     }
 
-    private void drawCall(GuiGraphics g) {
+    private void drawCall(GuiGraphicsExtractor g) {
         String name = PhoneClient.callWith;
         int middle = left + W / 2;
         PlayerInfo info = minecraft.getConnection().getPlayerInfo(name);
-        if (info != null) PlayerFaceRenderer.draw(g, info.getSkin(), middle - 24, top + 40, 48);
-        g.drawCenteredString(font, name, middle, top + 98, WHITE);
+        if (info != null) PlayerFaceExtractor.extractRenderState(g, info.getSkin(), middle - 24, top + 40, 48);
+        g.centeredText(font, name, middle, top + 98, WHITE);
 
         String status;
         if (PhoneClient.callState == CallState.DIALING) {
@@ -260,7 +260,7 @@ public class PhoneScreen extends Screen {
             long seconds = (System.currentTimeMillis() - PhoneClient.callStart) / 1000;
             status = String.format("%d:%02d", seconds / 60, seconds % 60);
         }
-        g.drawCenteredString(font, status, middle, top + 112, GREY);
+        g.centeredText(font, status, middle, top + 112, GREY);
 
         if (PhoneClient.callState == CallState.RINGING) {
             small(g, left + 14, top + 170, 46, "Answer", GREEN, () -> PhoneClient.send("answer", "", ""));
@@ -270,15 +270,15 @@ public class PhoneScreen extends Screen {
         }
     }
 
-    private void drawSettings(GuiGraphics g) {
-        g.drawString(font, "Settings", left + 8, top + 20, WHITE, false);
+    private void drawSettings(GuiGraphicsExtractor g) {
+        g.text(font, "Settings", left + 8, top + 20, WHITE, false);
         small(g, left + 10, top + 40, W - 20, PhoneClient.sounds ? "Sounds: On" : "Sounds: Off",
                 PhoneClient.sounds ? GREEN : SLATE, () -> PhoneClient.sounds = !PhoneClient.sounds);
     }
 
-    private void small(GuiGraphics g, int x, int y, int w, String label, int colour, Runnable action) {
+    private void small(GuiGraphicsExtractor g, int x, int y, int w, String label, int colour, Runnable action) {
         round(g, x, y, w, 16, colour);
-        g.drawCenteredString(font, label, x + w / 2, y + 4, WHITE);
+        g.centeredText(font, label, x + w / 2, y + 4, WHITE);
         button(x, y, w, 16, action);
     }
 
@@ -286,7 +286,7 @@ public class PhoneScreen extends Screen {
         buttons.add(new Button(x, y, w, h, action));
     }
 
-    private static void round(GuiGraphics g, int x, int y, int w, int h, int colour) {
+    private static void round(GuiGraphicsExtractor g, int x, int y, int w, int h, int colour) {
         g.fill(x + 2, y, x + w - 2, y + 1, colour);
         g.fill(x + 1, y + 1, x + w - 1, y + 2, colour);
         g.fill(x, y + 2, x + w, y + h - 2, colour);
