@@ -74,6 +74,7 @@ public class PhoneClient implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             Direct.tick();
+            walkWithPhoneOpen(client);
             if (photoIn > 0 && --photoIn == 0) {
                 Screenshot.grab(client.gameDirectory, client.getMainRenderTarget(),
                         result -> client.execute(() -> popup("Photo saved")));
@@ -109,6 +110,24 @@ public class PhoneClient implements ClientModInitializer {
     }
 
     /** Uses the phone mod on the server if it is there, otherwise goes through /msg. */
+    /** Screens normally stop you moving, so read the movement keys ourselves while the phone is open. */
+    private static void walkWithPhoneOpen(Minecraft client) {
+        if (client.screen == null || client.screen != Held.phone() || Held.phone().typing()) return;
+        var options = client.options;
+        List<KeyMapping> keys = new ArrayList<>(List.of(options.keyUp, options.keyDown, options.keyLeft,
+                options.keyRight, options.keyJump));
+        if (!options.toggleCrouch().get()) keys.add(options.keyShift);
+        if (!options.toggleSprint().get()) keys.add(options.keySprint);
+        for (KeyMapping mapping : keys) {
+            InputConstants.Key key = KeyBindingHelper.getBoundKeyOf(mapping);
+            // the arrows belong to the phone, so ignore anything bound to them
+            if (key.getType() == InputConstants.Type.KEYSYM && key.getValue() != GLFW.GLFW_KEY_UP
+                    && key.getValue() != GLFW.GLFW_KEY_DOWN) {
+                mapping.setDown(InputConstants.isKeyDown(client.getWindow(), key.getValue()));
+            }
+        }
+    }
+
     public static void send(String action, String target, String text) {
         if (action.equals("call") && callState == CallState.NONE) video = text.equals("video");
         if (ClientPlayNetworking.canSend(Net.ToServer.TYPE)) {
