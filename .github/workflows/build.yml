@@ -17,3 +17,10 @@ jobs:
         with:
           name: phonemod-jar
           path: build/libs/*.jar
+      - name: probe
+        run: |
+          for j in $(find ~/.gradle .gradle -name '*.jar' | grep -iE 'minecraft' ); do
+            if unzip -l $j 2>/dev/null | grep -q 'net/minecraft/client/renderer/ItemInHandRenderer.class'; then
+              echo PROBEJAR $j; javap -p -cp $j net.minecraft.client.renderer.ItemInHandRenderer | grep -E 'ArmWithItem|HandsWithItems|class ' ; break
+            fi
+          done
