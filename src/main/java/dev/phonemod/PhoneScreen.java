@@ -137,10 +137,12 @@ public class PhoneScreen extends Screen {
         bigClock(g, time, left + 29, top + 28);
         drawCard(g);
 
-        app(g, "msg", 36, 102, 26, () -> open(Page.PEOPLE));
-        app(g, "call", 68, 102, 26, () -> open(Page.PEOPLE));
-        app(g, "person", 36, 136, 26, () -> open(Page.PEOPLE));
-        app(g, "gear", 68, 136, 26, () -> open(Page.SETTINGS));
+        app(g, "msg", 36, 98, 26, () -> open(Page.PEOPLE));
+        app(g, "call", 68, 98, 26, () -> open(Page.PEOPLE));
+        app(g, "person", 36, 130, 26, () -> open(Page.PEOPLE));
+        app(g, "gear", 68, 130, 26, () -> open(Page.SETTINGS));
+
+        small(g, left + 30, top + 159, W - 60, "Wallpaper", SLATE, () -> open(Page.SETTINGS));
 
         round(g, left + 14, top + 178, W - 28, 26, 0x90000000);
         app(g, "msg", 30, 182, 18, () -> open(Page.PEOPLE));
@@ -149,8 +151,8 @@ public class PhoneScreen extends Screen {
 
         int unread = PhoneClient.UNREAD.values().stream().mapToInt(Integer::intValue).sum();
         if (unread > 0) {
-            round(g, left + 55, top + 97, 12, 11, RED);
-            g.drawCenteredString(font, String.valueOf(Math.min(unread, 9)), left + 61, top + 99, WHITE);
+            round(g, left + 55, top + 93, 12, 11, RED);
+            g.drawCenteredString(font, String.valueOf(Math.min(unread, 9)), left + 61, top + 95, WHITE);
         }
     }
 
@@ -208,7 +210,9 @@ public class PhoneScreen extends Screen {
         // added names first come from the contact list, then anyone else online or who texted
         Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         names.addAll(Contacts.NAMES);
-        names.addAll(PhoneClient.CHATS.keySet());
+        PhoneClient.CHATS.forEach((name, chat) -> {
+            if (!chat.isEmpty()) names.add(name);
+        });
         for (PlayerInfo info : minecraft.getConnection().getOnlinePlayers()) {
             names.add(info.getProfile().name());
         }
@@ -226,16 +230,25 @@ public class PhoneScreen extends Screen {
             face(g, name, left + 10, y + 4, 16);
             int unread = PhoneClient.UNREAD.getOrDefault(name, 0);
             int colour = unread > 0 ? 0xFFFFD25A : info != null ? WHITE : GREY;
-            g.drawString(font, font.plainSubstrByWidth(name, 52), left + 30, y + 8, colour, false);
+            // shrink long names so the whole thing fits
+            float fit = Math.min(1f, 53f / font.width(name));
+            g.pose().pushMatrix();
+            g.pose().translate(left + 29, y + 12 - 4 * fit);
+            g.pose().scale(fit, fit);
+            g.drawString(font, name, 0, 0, colour, false);
+            g.pose().popMatrix();
             small(g, left + W - 46, y + 4, 18, "C", GREEN, () -> {
                 chatWith = name;
                 open(Page.CHAT);
             });
             if (info != null) {
                 app(g, "call", W - 25, y - top + 4, 16, () -> PhoneClient.send("call", name, ""));
-            } else if (Contacts.NAMES.contains(name)) {
+            } else {
                 small(g, left + W - 26, y + 4, 18, "x", SLATE, () -> {
-                    Contacts.NAMES.remove(name);
+                    // forget the contact and its chat, so the row really goes away
+                    Contacts.NAMES.removeIf(name::equalsIgnoreCase);
+                    PhoneClient.CHATS.keySet().removeIf(name::equalsIgnoreCase);
+                    PhoneClient.UNREAD.keySet().removeIf(name::equalsIgnoreCase);
                     Contacts.save();
                 });
             }
