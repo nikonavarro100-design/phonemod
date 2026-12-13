@@ -17,6 +17,8 @@ import net.minecraft.util.Util;
 import org.lwjgl.glfw.GLFW;
 
 import java.io.File;
+import java.time.LocalDate;
+import java.util.Locale;
 
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
@@ -37,13 +39,14 @@ public class PhoneScreen extends Screen {
     private static final int SLATE = 0xFF686478;
     private static final int RED = 0xFFD23C46;
 
-    private enum Page {HOME, PEOPLE, CHAT, SETTINGS, CLOCK, COMPASS}
+    private enum Page {HOME, PEOPLE, CHAT, SETTINGS, CLOCK, COMPASS, LOCK}
 
     private record Button(int x, int y, int w, int h, Runnable action) {
     }
 
     private final List<Button> buttons = new ArrayList<>();
-    private Page page = Page.HOME;
+    private Page page = Page.LOCK;
+    private final long openedAt = System.currentTimeMillis();
     private String chatWith = "";
     private EditBox input;
     private int scroll;
@@ -87,10 +90,16 @@ public class PhoneScreen extends Screen {
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
         g.fill(0, 0, width, height, 0x80000000);
+        float left1 = 1 - Math.min(1f, (System.currentTimeMillis() - openedAt) / 250f);
+        int rest = (height - H) / 2;
+        top = rest + (int) (left1 * left1 * (height - rest));
+        g.fill(left - 2, top + 48, left, top + 62, 0xFF6E707C);
+        g.fill(left - 2, top + 70, left, top + 94, 0xFF6E707C);
+        g.fill(left + W, top + 66, left + W + 2, top + 100, 0xFF6E707C);
         g.pose().pushMatrix();
         g.pose().translate(left, top);
-        g.pose().scale(2, 2);
-        g.blit(RenderPipelines.GUI_TEXTURED, art(Wallpaper.FILES[Wallpaper.chosen]), 0, 0, 0, 0, 65, 115, 65, 115);
+        g.pose().scale(1 / 3f, 1 / 3f);
+        g.blit(RenderPipelines.GUI_TEXTURED, art(Wallpaper.FILES[Wallpaper.chosen]), 0, 0, 0, 0, 390, 690, 390, 690);
         g.pose().popMatrix();
     }
 
@@ -120,6 +129,7 @@ public class PhoneScreen extends Screen {
             drawCall(g);
         } else {
             switch (page) {
+                case LOCK -> drawLock(g);
                 case HOME -> drawHome(g);
                 case CLOCK -> drawClock(g);
                 case COMPASS -> drawCompass(g);
@@ -136,7 +146,7 @@ public class PhoneScreen extends Screen {
 
         // home bar
         g.fill(left + 45, top + H - 7, left + W - 45, top + H - 5, 0xFFC8C4DC);
-        button(left + 35, top + H - 12, 60, 12, () -> open(Page.HOME));
+        if (page != Page.LOCK) button(left + 35, top + H - 12, 60, 12, () -> open(Page.HOME));
         super.render(g, mouseX, mouseY, delta);
     }
 
@@ -175,6 +185,19 @@ public class PhoneScreen extends Screen {
         g.pose().scale(0.6f, 0.6f);
         g.drawCenteredString(font, label, 0, 0, WHITE);
         g.pose().popMatrix();
+    }
+
+    private void drawLock(GuiGraphics g) {
+        String date = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.ENGLISH));
+        g.drawCenteredString(font, date, left + W / 2, top + 38, WHITE);
+        bigClock(g, LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")), left + 29, top + 54);
+        int unread = PhoneClient.UNREAD.values().stream().mapToInt(Integer::intValue).sum();
+        if (unread > 0) {
+            round(g, left + 14, top + 92, W - 28, 20, 0xC0141022);
+            g.drawCenteredString(font, unread + (unread == 1 ? " new message" : " new messages"), left + W / 2, top + 98, WHITE);
+        }
+        g.drawCenteredString(font, "Click to unlock", left + W / 2, top + H - 26, 0xFFD0D0DC);
+        button(left, top, W, H, () -> open(Page.HOME));
     }
 
     private void drawClock(GuiGraphics g) {
@@ -216,8 +239,8 @@ public class PhoneScreen extends Screen {
     private void app(GuiGraphics g, String icon, int x, int y, int size, Runnable action) {
         g.pose().pushMatrix();
         g.pose().translate(left + x, top + y);
-        g.pose().scale(size / 24f, size / 24f);
-        g.blit(RenderPipelines.GUI_TEXTURED, art(icon), 0, 0, 0, 0, 24, 24, 24, 24);
+        g.pose().scale(size / 96f, size / 96f);
+        g.blit(RenderPipelines.GUI_TEXTURED, art(icon), 0, 0, 0, 0, 96, 96, 96, 96);
         g.pose().popMatrix();
         button(left + x, top + y, size, size, action);
     }
@@ -336,8 +359,8 @@ public class PhoneScreen extends Screen {
             if (i == Wallpaper.chosen) g.fill(x - 2, y - 2, x + 34, y + 59, WHITE);
             g.pose().pushMatrix();
             g.pose().translate(x, y);
-            g.pose().scale(0.5f, 0.5f);
-            g.blit(RenderPipelines.GUI_TEXTURED, art(Wallpaper.FILES[i]), 0, 0, 0, 0, 65, 115, 65, 115);
+            g.pose().scale(1 / 12f, 1 / 12f);
+            g.blit(RenderPipelines.GUI_TEXTURED, art(Wallpaper.FILES[i]), 0, 0, 0, 0, 390, 690, 390, 690);
             g.pose().popMatrix();
             button(x, y, 32, 57, () -> Wallpaper.choose(index));
         }
